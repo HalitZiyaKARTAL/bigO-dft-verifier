@@ -1,0 +1,135 @@
+name: unpack halitziyav8-half
+
+on:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/unpack-halitziyav8-half.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unpack-halitziyav8-half-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack zip into submissions/dft/halitziyakartal-halitziyav8-half
+        env:
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA=5e93e40f83e62dc5ea5a25b01a62afa2ff849130c4363233d88f71baeca5f8eb
+          TARGET=submissions/dft/halitziyakartal-halitziyav8-half
+          BOUND=4999999999999999999999999999999999999999/9999999999999999999999999999999999999999
+          MSG="halitziyav8-half: DFT O(n·log^(1/2+ε) n) for every ε>0"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          # Check an extracted tree: SHA256SUMS verifies and lists every file,
+          # board layout only, 21 .lean files, manifest with the expected bound.
+          check_tree() {
+            local d="$1"
+            [ -f "$d/SHA256SUMS" ] || { echo "  no SHA256SUMS"; return 1; }
+            [ -f "$d/Submission.lean" ] || { echo "  no Submission.lean"; return 1; }
+            [ -d "$d/Submission" ] || { echo "  no Submission/"; return 1; }
+            [ -f "$d/manifest.json" ] || { echo "  no manifest.json"; return 1; }
+            if [ -n "$(find "$d" ! -type f ! -type d -print -quit)" ]; then
+              echo "  contains links or special files"; return 1
+            fi
+            (cd "$d" && sha256sum --quiet --strict -c SHA256SUMS) || { echo "  SHA256SUMS does not verify"; return 1; }
+            local listed actual
+            listed="$(cd "$d" && sed -E 's/^[0-9a-f]{64} [ *]//' SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort)"
+            actual="$(cd "$d" && find . -type f ! -path ./SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort)"
+            [ "$listed" = "$actual" ] || { echo "  SHA256SUMS does not list exactly the files in the zip"; return 1; }
+            local bad
+            bad="$(printf '%s\n' "$actual" | grep -Ev '^(manifest\.json|Submission\.lean|Submission/([A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.lean)$' || true)"
+            [ -z "$bad" ] || { echo "  files outside the board layout:"; printf '    %s\n' "$bad"; return 1; }
+            local n
+            n="$(find "$d" -type f -name '*.lean' | wc -l)"
+            [ "$n" -eq 21 ] || { echo "  expected 21 .lean files, found $n"; return 1; }
+            python3 -I - "$d/manifest.json" "$BOUND" <<'PY' || { echo "  manifest.json is not {problem: dft, bound: $BOUND}"; return 1; }
+          import json, sys
+          m = json.load(open(sys.argv[1], encoding="utf-8"))
+          sys.exit(0 if m == {"problem": "dft", "bound": sys.argv[2]} else 1)
+          PY
+            return 0
+          }
+
+          # Candidate zips at the repo root; names may have spaces or "(2)".
+          ZIPS=()
+          while IFS= read -r -d '' z; do ZIPS+=("${z#./}"); done < <(find . -maxdepth 1 -type f -name '*.zip' -print0)
+          if [ "${#ZIPS[@]}" -eq 0 ]; then
+            echo "No .zip file at the repository root. Nothing to do."
+            exit 0
+          fi
+
+          EXACT=()
+          VERIFIED=()
+          i=0
+          for z in "${ZIPS[@]}"; do
+            i=$((i + 1))
+            sum="$(sha256sum -- "$z" | cut -d' ' -f1)"
+            echo "Found: '$z' sha256=$sum"
+            d="$WORK/x$i"
+            mkdir -p "$d"
+            if ! unzip -q -o "./$z" -d "$d" < /dev/null; then
+              echo "  cannot extract, skipped"; continue
+            fi
+            if ! check_tree "$d"; then
+              echo "  skipped"; continue
+            fi
+            if [ "$sum" = "$EXPECTED_SHA" ]; then
+              echo "  exact match"; EXACT+=("$i")
+            else
+              echo "  sha256 differs, but SHA256SUMS verifies (rebuilt zip)"; VERIFIED+=("$i")
+            fi
+          done
+
+          if [ "${#EXACT[@]}" -gt 0 ]; then PICKS=("${EXACT[@]}"); else PICKS=("${VERIFIED[@]+"${VERIFIED[@]}"}"); fi
+          if [ "${#PICKS[@]}" -eq 0 ]; then
+            echo "No zip matches sha256 $EXPECTED_SHA and none passes its own SHA256SUMS check. Nothing changed."
+            exit 0
+          fi
+
+          # Several qualify: take the newest by git log time.
+          best=""; best_t=-1
+          for k in "${PICKS[@]}"; do
+            z="${ZIPS[$((k - 1))]}"
+            t="$(git log -1 --format=%ct -- "$z" 2>/dev/null || true)"
+            t="${t:-0}"
+            if [ "$t" -gt "$best_t" ]; then best="$k"; best_t="$t"; fi
+          done
+          SRC="$WORK/x$best"
+          echo "Using: '${ZIPS[$((best - 1))]}'"
+
+          # Build the PR branch itself from the board's main, so it holds only the
+          # submission folder (the upload branch with the zip and this file is left as is).
+          PRB=pr-halitziyav8-half
+          git fetch -q https://github.com/bigospeedrun/verifier main
+          PRW="$WORK/prb"
+          git worktree add -q -f -B "$PRB" "$PRW" FETCH_HEAD
+          rm -rf -- "$PRW/$TARGET"
+          mkdir -p -- "$PRW/$TARGET"
+          cp -R -- "$SRC/." "$PRW/$TARGET/"
+          rm -f -- "$PRW/$TARGET/SHA256SUMS"
+          find "$PRW/$TARGET" -type d -exec chmod 755 {} +
+          find "$PRW/$TARGET" -type f -exec chmod 644 {} +
+          cd "$PRW"
+          git add -A -- "$TARGET"
+          if git diff --cached --quiet; then
+            echo "Nothing changed against the board's main."
+            exit 0
+          fi
+          git -c user.name="$ACTOR" -c user.email="${ACTOR_ID}+${ACTOR}@users.noreply.github.com" commit -q -m "$MSG"
+          git push -q -f origin "HEAD:refs/heads/$PRB"
+          echo "pushed branch $PRB: open the pull request from it to bigospeedrun/verifier main"
