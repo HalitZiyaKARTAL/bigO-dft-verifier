@@ -1,6 +1,5 @@
 """Receipt admission policy, separate from process or workflow completion."""
 import re
-import html
 
 AXIOMS = {'propext', 'Classical.choice', 'Quot.sound'}
 
@@ -86,10 +85,15 @@ def compile_error_comment(receipt):
                 ' written, so write the bound in the theorem as the same reduced fraction as in this submission.')
     if lean.get('status') != 'rejected' or lean.get('reason') != 'lean_compile_error':
         return ''
-    # A diagnostic is untrusted text: one bounded quote, no mentions or markup.
+    # A diagnostic is untrusted text: one bounded line in a code span, so GitHub renders no mention, link or markup in it.
+    # The fence is longer than any backtick run in the text, so the text cannot close it (verifier#225: entities such as
+    # &#96; read badly in the raw comment text).
     text = ' '.join(str(lean.get('diagnostic', 'Lean compilation failed')).split())[:500]
-    text = html.escape(text).replace('@', '&#64;').replace('`', '&#96;').replace('[', '&#91;').replace(']', '&#93;')
-    return '\n\nCompile error:\n\n> ' + text
+    # Defense in depth (Lead, 2026-11-26): the bot never pings anyone, even if the span fails. An entity shows as
+    # written inside a code span, so @ becomes the full-width sign.
+    text = text.replace('@', '\uff20')
+    fence = '`' * (max((len(run) for run in re.findall(r'`+', text)), default=0) + 1)
+    return f'\n\nCompile error:\n\n> {fence} {text} {fence}'
 
 
 # Prepare errors that come from the submission itself (scripts/verifier.py): the same source fails the same way
@@ -143,3 +147,120 @@ def reason_line(receipt, reason):
             code = reason if isinstance(reason, str) and re.fullmatch(r'[a-z_]{1,60}', reason) else 'unknown'
             text = f'verifier code {code}'
     return f'Reason: {text}.'
+
+
+# The receipts that end WITHOUT a verdict on the proof (no_verdict): the rule of the site importer (data/direct_import.py of the site
+# repository: setup_failed, timed_out, chain_stopped, which give its decisions 'setup', 'timeout' and 'chain'), copied here because the
+# verifier cannot import the site. A requeue (queue_lease.py requeue, task 8b170a8c) is allowed only for these receipts. Keep both copies
+# equal: the tests pin this one on real receipts (tests/fixtures/receipts), and the site's own tests pin the importer's on its fixtures.
+CHAIN_CAP_REASONS = ('build_chain_cap', 'check_chain_cap')
+CHAIN_FAULT_REASONS = ('chain_coverage', 'no_segment_record', 'no_segment_receipt', 'export_not_run')
+
+
+def _dict(value):
+    return value if isinstance(value, dict) else {}
+
+
+def chain_receipt(receipt):
+    return _dict(receipt.get('profile')).get('runner') == 'github-chain'
+
+
+def proof_verdict(receipt):
+    """A kernel rejected the proof, or the audit reported a forbidden axiom: a verdict, never a time or chain stop."""
+    kernels = _dict(receipt.get('kernels'))
+    reported = _dict(_dict(receipt.get('axiom_audit')).get('reported_axioms'))
+    theorems = _dict(receipt.get('theorems'))
+    rejected = (_dict(kernels.get('lean')).get('status') == 'rejected' or _dict(kernels.get('nanoda')).get('status') == 'rejected'
+                or any(isinstance(t, dict) and 'rejected' in (t.get('lean_kernel'), t.get('nanoda_kernel')) for t in theorems.values()))
+    forbidden = any(not isinstance(axioms, list) or any(not isinstance(a, str) or a not in AXIOMS for a in axioms) for axioms in reported.values())
+    return rejected or forbidden
+
+
+def chain_lean_stop(receipt, reasons):
+    lean = _dict(_dict(receipt.get('kernels')).get('lean'))
+    audit = _dict(receipt.get('axiom_audit'))
+    return (chain_receipt(receipt) and lean.get('status') == 'incomplete' and lean.get('reason') in reasons
+            and audit.get('status', 'not_started') in ('passed', 'not_started'))
+
+
+def chain_stopped(receipt):
+    """A check chain stopped for a verifier problem before a verdict."""
+    return chain_lean_stop(receipt, CHAIN_FAULT_REASONS) and not proof_verdict(receipt)
+
+
+def timed_out(receipt):
+    """The verifier stopped the check for time: the receipt status is 'timeout' (the total deadline), or the Lean kernel is incomplete
+    with the reason 'timeout'; after Lean passed, when the audit stopped for time; in a check chain, a cap reason or an audit stop."""
+    kernels = _dict(receipt.get('kernels'))
+    lean = _dict(kernels.get('lean'))
+    audit = _dict(receipt.get('axiom_audit'))
+    if lean.get('status') == 'passed':
+        stopped = ((audit.get('status') == 'not_completed_or_rejected' and audit.get('systemd_result') == 'timeout' and not audit.get('guard_stop'))
+                   or (audit.get('status') == 'not_started' and receipt.get('status') == 'timeout'))
+    else:
+        stopped = receipt.get('status') == 'timeout' or (lean.get('status') == 'incomplete' and lean.get('reason') == 'timeout')
+        if chain_receipt(receipt) and lean.get('status') == 'incomplete' and lean.get('reason') in CHAIN_CAP_REASONS:
+            stopped = chain_lean_stop(receipt, CHAIN_CAP_REASONS)
+        export = _dict(receipt.get('chain_export'))
+        if chain_receipt(receipt) and lean.get('status') == 'not_started' and export.get('status') == 'passed':
+            stopped = ((audit.get('status') == 'not_completed_or_rejected' and audit.get('systemd_result') == 'timeout'
+                        and not audit.get('guard_stop')) or audit.get('status') == 'not_started')
+    return stopped and not proof_verdict(receipt)
+
+
+def setup_failed(receipt):
+    """The verifier failed before any proof check, and not for a fault of the submission (SETUP_ERRORS): our failure, not a verdict."""
+    kernels = _dict(receipt.get('kernels'))
+    return (receipt.get('status') == 'setup_failed' and receipt.get('error') not in SETUP_ERRORS
+            and _dict(kernels.get('lean')).get('status', 'not_started') == 'not_started'
+            and _dict(receipt.get('axiom_audit')).get('status', 'not_started') == 'not_started'
+            and _dict(kernels.get('nanoda')).get('status', 'not_started') in ('not_started', 'pending'))
+
+
+# nanoda stack (verifier#226, Lead 2026-11-26): nanoda runs each checking worker with stack_size_bytes from its config (32 MiB
+# by default; nanoda_lib src/tc.rs check_all_declars), so RUST_MIN_STACK and ulimit -s do not change it. On #226 the Lean
+# kernel and the axiom audit passed, and nanoda aborted after "thread 'thread_1' has overflowed its stack" (exit 134). The
+# verifier starts every nanoda check at the first size and, after a stack overflow, again with the next one. A stack is
+# virtual memory: only the pages a deep term touches count against the unit's memory cap.
+NANODA_STACK_MIB = (256, 1024, 4096)
+
+
+def nanoda_stack_overflow(systemd_result, text):
+    """True when a nanoda attempt ended with Rust's stack-overflow abort. The text is the attempt's log, which also holds proof
+    output: a forged line only starts one more attempt with a larger stack (or allows one requeue), never a result
+    (kernel_outcome reads no such line)."""
+    return (systemd_result == 'exit-code' and re.search(r"^thread '[^'\n]*' \(\d+\) has overflowed its stack$", text, re.M) is not None
+            and re.search(r'^uncaught exception: nanoda exited with 134$', text, re.M) is not None)
+
+
+def nanoda_stack_candidate(receipt):
+    """True when a final receipt is held only by its advisory nanoda check, which failed with no rejection on a stack smaller than
+    the largest (a run before verifier#226 had nanoda's own 32 MiB): Lean kernel and axiom audit passed, nanoda pending_review
+    ambiguous_failure after a plain exit. queue_lease.requeue then reads the nanoda log for the overflow itself."""
+    if not isinstance(receipt, dict) or receipt.get('verification_stage') != 'final':
+        return False
+    kernels = receipt.get('kernels') if isinstance(receipt.get('kernels'), dict) else {}
+    lean, nanoda = kernels.get('lean'), kernels.get('nanoda')
+    audit = receipt.get('axiom_audit')
+    if not (isinstance(lean, dict) and isinstance(nanoda, dict) and isinstance(audit, dict)):
+        return False
+    attempts = nanoda.get('attempts')
+    last = attempts[-1] if isinstance(attempts, list) and attempts and isinstance(attempts[-1], dict) else {}
+    return (lean.get('status') == 'passed' and audit.get('status') == 'passed' and receipt.get('status') == 'pending_review'
+            and receipt.get('status_reason') == 'nanoda_ambiguous' and nanoda.get('status') == 'pending_review'
+            and nanoda.get('reason') == 'ambiguous_failure' and nanoda.get('systemd_result') == 'exit-code'
+            and last.get('nanoda_stack_mib', 32) in [32, *NANODA_STACK_MIB[:-1]])
+
+
+def no_verdict(receipt):
+    """'setup', 'timeout' or 'chain' when the receipt ends without a verdict on the proof (the importer's decisions of the same names, in
+    its order), else None. A passed, rejected or otherwise decided receipt is never one."""
+    if not isinstance(receipt, dict):
+        return None
+    if setup_failed(receipt):
+        return 'setup'
+    if timed_out(receipt):
+        return 'timeout'
+    if chain_stopped(receipt):
+        return 'chain'
+    return None

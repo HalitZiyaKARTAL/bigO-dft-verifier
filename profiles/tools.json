@@ -14,5 +14,11 @@
       "file": "patches/lean4export-natlit-parse.patch",
       "sha256": "10eb8ba02b8ea82c7a5e9fce3021eb1f80c5095dbc2343fd908eb78ae7ecdcb9"
     }
+  ],
+  "comparator_nanoda_patches": [
+    {
+      "file": "patches/comparator-nanoda-threads.patch",
+      "sha256": "e097d1cf550235b3154b76298b3e71b309d4635d13ecc5f91180673a99ff2de4"
+    }
   ]
 }
