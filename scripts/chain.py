@@ -495,6 +495,15 @@ def final():
     if data.get('status') == 'setup_failed' and 'request' not in data:
         v.save(data)  # The gate stopped the chain, or setup failed: as a split run's check job (finalize).
         return
+    # Setup failed in the first job (prepare or setup raised: an error and no build): the same receipt as a normal
+    # run's setup failure, so the issue gets the setup reason and a submission-side error closes it (verifier#349:
+    # "Lean source input exceeds 150 MB" read as build_not_run, and the result said the receipt did not match).
+    if base_name == 'build1' and data.get('error') and data.get('status') in ['preparing', 'prepared'] \
+            and not isinstance(data.get('build'), dict):
+        data['status'] = 'setup_failed'
+        data.pop('chain_leg', None)
+        v.save(data)
+        return
     builds = [legs.get(n) for n in BUILD_LEGS if n in legs]
     # Each job's receipt (pinned by its leg_sha256) and segment log (pinned by that receipt) in the archive too.
     receipts, segment_logs = {}, {}

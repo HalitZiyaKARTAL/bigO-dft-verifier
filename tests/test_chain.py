@@ -432,6 +432,33 @@ class FinalTests(unittest.TestCase):
         self.setUp()
         self.assertIsNone(self.final())
 
+    def test_a_setup_failure_in_the_first_job_ends_as_setup_failed(self):
+        # verifier#349, 2026-12-12: prepare raised "Lean source input exceeds 150 MB" in build1. The final receipt said
+        # build_not_run, so the issue read "the receipt does not match the request" and stayed open.
+        leg = {'schema_version': 1, 'status': 'preparing', 'request': {'commit': 'c' * 40}, 'theorem_names': ['Race.bound'],
+               'error': 'Lean source input exceeds 150 MB', 'kernels': {'lean': {'status': 'not_started'}},
+               'chain_leg': {'build': 'stop', 'outcome': {'status': 'incomplete', 'reason': 'build_not_run'}}}
+        self.put('build1', leg, result='failure', gate={'status': 'proceed'})
+        data = self.final()
+        self.assertEqual((data['status'], data['error']), ('setup_failed', 'Lean source input exceeds 150 MB'))
+        self.assertNotIn('chain_leg', data)
+        self.assertTrue(verdicts.deterministic_setup_failure(data))
+        self.assertEqual(verdicts.reason_line(data, 'statement_or_request_mismatch'),
+                         'Reason: the Lean source of the submission is larger than 150 MB in total.')
+        # A setup error after prepare passed (status prepared, no build) is a setup failure too; it stays open unless listed.
+        self.setUp()
+        self.put('build1', {**leg, 'status': 'prepared', 'error': 'clone failed'}, result='failure')
+        data = self.final()
+        self.assertEqual(data['status'], 'setup_failed')
+        self.assertFalse(verdicts.deterministic_setup_failure(data))
+        # An error after a build ran is not a setup failure: the build outcome stands.
+        self.setUp()
+        self.put('build1', {**leg, 'status': 'prepared', 'build': {'attempts': [{'lake_jobs': 1}]},
+                            'chain_leg': {'build': 'stop', 'outcome': {'status': 'incomplete', 'reason': 'disk_limit'}}})
+        data = self.final()
+        self.assertEqual((data['status'], data['kernels']['lean']['reason']), ('not_verified', 'disk_limit'))
+        self.assertNotIn('error', data)
+
     def test_a_gate_file_that_does_not_match_its_pin_is_not_copied(self):
         self.put('build1', {'schema_version': 1, 'status': 'setup_failed', 'steps': [], 'kernels': {}},
                  gate={'status': 'proceed'})
