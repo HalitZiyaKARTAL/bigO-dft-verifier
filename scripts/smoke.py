@@ -205,12 +205,35 @@ CLZ_MUTATIONS = {
     'critical-line-zeros-m1-bound20-27-99c7ec6-v1': ('critical-line-zeros', CLZ_BOUND_UP, CLZ_REPO, CLZ_COMMIT),
     'critical-line-zeros-m2-statement-e7f6e80-v1': ('critical-line-zeros', CLZ_BOUND, CLZ_REPO, CLZ_M2_COMMIT),
 }
+# The contingency-tables run before that problem opens (Lead, 2026-12-13, verifier #321), on our own repository
+# bigospeedrun/verifier-smoke-contingency-tables (branch main, 5aa1727: Max Petersen's mvp593/math@6f0043b6 repacked in
+# the Submission layout, Apache-2.0, his LICENSE, NOTICE and README, plus FIXTURE.md; each changed Lean file says so in
+# its first line; Submission/ContingencyTablesStatement.lean is our Statement.lean byte for byte). The smoke must PASS:
+# Race.bound : BigOSpeedrun.ContingencyTables.Bound (20400 / 1), with only propext, Classical.choice and Quot.sound on
+# Race.bound. The control (branch control-sorry, 44a0949: Race.bound by sorry on an exact statement copy) must fail on
+# sorryAx. M1 (branch m1-bound18, 20629e6: Bound of the statement copy says d ^ 18, a weaker claim that the proof still
+# builds) must end with statement_mismatch on BigOSpeedrun.ContingencyTables.Bound; M2 (branch m2-idealU, 86b014d: the
+# copy says idealU d := 5 * d ^ 3 + 0, and the proof still builds) must end with statement_mismatch on
+# Math115.IdealOracleScales.idealU. A constant of 0 is refused by the form before any run (submissions.ZERO_REFUSED).
+CT_REPO = 'https://github.com/bigospeedrun/verifier-smoke-contingency-tables'
+CT_COMMIT = '5aa172788d72a13cc620a81b24e078e63c6bfe91'
+CT_CONTROL = '44a094991664e383eb590d30bd00979e9709f0b6'
+CT_M1_COMMIT = '20629e685ade995c9d4fff43f5baf5e295fa8c94'
+CT_M2_COMMIT = '86b014d492d18bf483db2fd719d69d4dbc68676c'
+CT_BOUND = '20400'
+CT_FIXTURE = ('contingency-tables', CT_BOUND, CT_REPO, CT_COMMIT)
+CT_TAG = 'contingency-tables-5aa1727-v1'
+CT_MUTATIONS = {
+    'contingency-tables-control-44a0949-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_CONTROL),
+    'contingency-tables-m1-bound18-20629e6-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M1_COMMIT),
+    'contingency-tables-m2-idealu-86b014d-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M2_COMMIT),
+}
 # Smokes that post nothing and run only on a maintainer test issue.
 SILENT = {CATALAN_TAG: CATALAN_FIXTURE, SS_TAG: SS_FIXTURE, SNAKY_TAG: SNAKY_FIXTURE, **SNAKY_MUTATIONS,
           HB_TAG: HB_FIXTURE, **HB_MUTATIONS, SSSP_TAG: SSSP_FIXTURE, **SSSP_MUTATIONS, PG_TAG: PG_FIXTURE, **PG_MUTATIONS,
           SAT_TAG: SAT_FIXTURE, **SAT_MUTATIONS, UDG_TAG: UDG_FIXTURE, **UDG_MUTATIONS,
           MP_TAG: MP_FIXTURE, **MP_MUTATIONS, VDW_TAG: VDW_FIXTURE, **VDW_MUTATIONS,
-          CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS}
+          CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS, CT_TAG: CT_FIXTURE, **CT_MUTATIONS}
 
 
 def fixture(sub):

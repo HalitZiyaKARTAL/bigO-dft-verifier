@@ -615,6 +615,56 @@ class CriticalLineZerosSmokeTests(SubsetSumSmokeTests):
         self.assertFalse(Path('requests').exists())
 
 
+class ContingencyTablesSmokeTests(SubsetSumSmokeTests):
+    """The contingency-tables route runs before that problem opens (verifier #321): our own fixture repository, one
+    branch per case (main, control-sorry, m1-bound18, m2-idealU), on a maintainer test issue only, test_only, silent,
+    no record gate. The route stays in submissions.CLOSED until these runs pass."""
+    TAGS = {smoke.CT_TAG: smoke.CT_FIXTURE, **smoke.CT_MUTATIONS}
+    REPO = 'https://github.com/bigospeedrun/verifier-smoke-contingency-tables'
+
+    def issue(self,labels=('test',),tag=None,**fields):
+        from test_submissions import issue
+        problem,bound,repo,commit=self.TAGS[tag or smoke.CT_TAG]
+        item=issue(95,**{'problem':problem,'bound':bound,'commit':commit,**fields})
+        item['body']=item['body'].replace('https://github.com/example/proof',repo)
+        return dict(item,labels=[{'name':name} for name in labels])
+
+    def test_fixture(self):
+        self.assertEqual({tag:(p,b,r,c[:7]) for tag,(p,b,r,c) in self.TAGS.items()},
+                         {'contingency-tables-5aa1727-v1':('contingency-tables','20400',self.REPO,'5aa1727'),
+                          'contingency-tables-control-44a0949-v1':('contingency-tables','20400',self.REPO,'44a0949'),
+                          'contingency-tables-m1-bound18-20629e6-v1':('contingency-tables','20400',self.REPO,'20629e6'),
+                          'contingency-tables-m2-idealu-86b014d-v1':('contingency-tables','20400',self.REPO,'86b014d')})
+        self.assertEqual(smoke.CT_FIXTURE[3],'5aa172788d72a13cc620a81b24e078e63c6bfe91')
+        self.assertEqual((smoke.CT_CONTROL,smoke.CT_M1_COMMIT,smoke.CT_M2_COMMIT),
+                         ('44a094991664e383eb590d30bd00979e9709f0b6','20629e685ade995c9d4fff43f5baf5e295fa8c94',
+                          '86b014d492d18bf483db2fd719d69d4dbc68676c'))
+        self.assertTrue(set(self.TAGS.items())<=set(smoke.SILENT.items()))
+        self.assertIn('contingency-tables',s.CLOSED)
+
+    def test_dispatch_selects_one_silent_issue_entry(self):
+        for tag,pinned in self.TAGS.items():
+            with self.subTest(tag=tag):
+                selected=self.dispatch(self.issue(tag=tag))
+                self.assertEqual(smoke.fixture(selected['submission']),pinned)
+                self.assertEqual((selected['test_only'],selected['live_smoke'],selected['lease_kind']),(True,tag,'smoke'))
+                self.assertTrue(selected['record_gate']['test_only'])
+                self.assertTrue(smoke.active(selected));self.assertTrue(smoke.silent(selected))
+                self.assertEqual(selected['inputs']['challenge_file'],'challenges/other-contingency-tables/Statement.lean')
+
+    def test_only_a_maintainer_test_issue_with_the_fixture_form(self):
+        # 0 is refused by the form; 80001 is above the profile maximum; 40800/2 is unreduced; a pinned branch at another
+        # constant is not a fixture.
+        for item in [self.issue(labels=()),self.issue(bound='20399'),self.issue(commit='b'*40),self.issue(bound='0'),
+                     self.issue(bound='80001'),self.issue(bound='40800/2'),
+                     self.issue(tag='contingency-tables-m2-idealu-86b014d-v1',bound='20401')]:
+            with self.subTest(body=item['body'][:200],labels=item['labels']),self.assertRaises(ValueError):
+                self.dispatch(item)
+        with self.assertRaises(ValueError):
+            self.dispatch(self.issue(),actor='someone-else')
+        self.assertFalse(Path('requests').exists())
+
+
 class ThreeSatSmokeTests(SubsetSumSmokeTests):
     """The 3-SAT runs before that problem opens (task 07840cc3, verifier #192): our own fixture repository, one branch per
     case, on a maintainer test issue only, test_only, silent, no record gate. They run on the check chain."""

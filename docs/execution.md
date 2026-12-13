@@ -489,6 +489,36 @@ their published theorem, is in `tests/test_critical_line_zeros.py` (`DirectRoute
 offline: the upstream file is in this repository as `challenges/critical-line-zeros/Challenge.lean`, pinned to
 anthropics/formal-math `16a5ce41` by `provenance.json`.
 
+### Contingency-table sampling runs (maintainers only): NOT RUN YET
+
+The contingency-tables route (verifier #321) has its statement, profile, target and form option, and stays in
+`submissions.CLOSED` until these runs pass (Lead, 2026-12-13). The runs use our own repository
+`https://github.com/bigospeedrun/verifier-smoke-contingency-tables`. Branch `main` at `5aa1727` is Max Petersen's
+`mvp593/math@6f0043b6` repacked in the `Submission/` layout (Apache-2.0, his LICENSE, NOTICE and README, plus
+`FIXTURE.md`): his files import `Submission/ContingencyTablesStatement.lean`, our `Statement.lean` byte for byte,
+instead of defining its names again, and each changed Lean file says so in its first line. One test issue per entry of
+`smoke.CT_FIXTURE` and `smoke.CT_MUTATIONS`. They post nothing. Read the receipts.
+
+- the statement build: `challenges/other-contingency-tables/Statement.lean` and its `Validation.lean` build on the
+  profile pins (Lean `v4.34.1`, Mathlib `d13f23b`), and `bound_mono`, `bound_80000_iff` and `not_bound_zero` use only
+  `propext`, `Classical.choice` and `Quot.sound` (built on the maintainer's desktop, 2026-12-13). The byte check
+  against the two pinned upstream repositories is `challenges/other-contingency-tables/check_copy.py`. The statement
+  imports all of `Mathlib` where some upstream files import less; a fingerprint check (2026-12-13, desktop) built the
+  pinned upstream closure and our file, and found every definition, inductive type, constructor and recursor of the
+  statement (151 constants besides `Bound`) identical to upstream by type and value hash once references to theorems are replaced by
+  one placeholder (Lean numbers its auxiliary `_proof_N` theorems differently in one file);
+- the smoke (`smoke.CT_FIXTURE`, `5aa1727`, constant `20400`) must pass, with only the three axioms on `Race.bound`,
+  and Comparator accepted by Lean and by nanoda. Note the time and the peak memory: the profile runs in one job;
+- the control (`20400` on `44a0949`, branch `control-sorry`: `Race.bound` by `sorry` on an exact statement copy) must
+  fail the axiom audit on `sorryAx`;
+- the mutation M1 (`20400` on `20629e6`, branch `m1-bound18`: `Bound` of the statement copy says `d ^ 18`, a weaker
+  claim that the proof still builds) must end with `statement_mismatch` on the changed constant
+  `BigOSpeedrun.ContingencyTables.Bound`;
+- the mutation M2 (`20400` on `86b014d`, branch `m2-idealU`: the copy says `idealU d := 5 * d ^ 3 + 0`, and the proof
+  still builds) must end with `statement_mismatch` on the changed constant `Math115.IdealOracleScales.idealU`. A build
+  failure in M1 or M2 is not the reason we look for;
+- a constant of `0` needs no run: the form refuses it (`submissions.ZERO_REFUSED`, offline test).
+
 ### Van der Waerden runs (maintainers only)
 
 The van der Waerden route (verifier #259) opened on 2026-12-08 after these runs passed. The author's package is in the
