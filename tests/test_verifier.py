@@ -202,6 +202,13 @@ class ResourceReportTests(unittest.TestCase):
             procs.write_text('\n'.join(str(100 + i) for i in range(v.PHASE_NAMES_MAX + 3)))
             v.sample_processes(procs, 1.0, 1, 0, many, root)
             self.assertEqual(len(many), v.PHASE_NAMES_MAX)
+            # A submission process can set any name: bytes that are not UTF-8, or control characters, are made safe.
+            (root / '200').mkdir(); (root / '200' / 'comm').write_bytes(b'\xff\xfeab\n')
+            (root / '201').mkdir(); (root / '201' / 'comm').write_bytes(b'\n\x1b[31mred\n')
+            procs.write_text('200\n201\n')
+            odd = {}
+            v.sample_processes(procs, 1.0, 1, 0, odd, root)
+            self.assertEqual(sorted(odd), ['??ab', '?[31mred'])
 
     def test_nocache_bytes_sums_what_the_kernel_cannot_drop(self):
         text = '\n'.join(['anon 1000', 'file 99999', 'kernel 5000', 'kernel_stack 10', 'pagetables 20', 'sec_pagetables 0',

@@ -199,6 +199,8 @@ It contains `direct-submission.json`, schema version 1:
   `memory.peak` and swap peak so far at those two samples, and the number of processes. The peak so far when
   `lean4export` was last seen is the peak of the build and the export; a higher final peak comes from the replay.
   The sampler reads process names, not the log, because a printed line can wait in a buffer (task 8a7e3fa9).
+  A submission can name its own processes, so `process_phases` is a measurement for the maintainers, never
+  evidence: no verdict and no site import reads it.
 - `record_gate`: the snapshot of the best Lean Verified row (or the end of the profile range) used for the admission-to-run check.
 
 The importer independently binds repository, approved verifier revision, workflow

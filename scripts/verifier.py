@@ -825,7 +825,9 @@ def nocache_bytes(stat_text):
 # Task 8a7e3fa9 step 2 (critical-line zeros): a unit has one memory peak, so a receipt cannot say whether the export
 # (lean4export) or Comparator's kernel replay holds the peak of the Lean unit. In the Lean unit, the sampler notes for
 # each process name when it was first and last seen, and the unit's peaks so far at those two samples. It reads the
-# process names, not the log: a line that the unit prints can stay in a buffer until the process ends.
+# process names, not the log: a line that the unit prints can stay in a buffer until the process ends. A submission can
+# name its own processes (for example lean4export): process_phases is a measurement for us, never evidence, and no
+# verdict reads it.
 PHASE_NAMES_MAX = 16
 
 
@@ -837,9 +839,11 @@ def sample_processes(procs, seconds, peak, swap_peak, phases, proc_root=Path('/p
         return
     for pid in pids:
         try:
-            name = (proc_root / pid / 'comm').read_text().strip()
+            raw = (proc_root / pid / 'comm').read_bytes()
         except (FileNotFoundError, OSError):
             continue
+        # A submission process can set its own name: printable ASCII only, at most 16 characters.
+        name = ''.join(c if c.isascii() and c.isprintable() else '?' for c in raw.decode('utf-8', 'replace').strip())[:16]
         if name not in phases:
             if len(phases) >= PHASE_NAMES_MAX:
                 continue
@@ -894,7 +898,10 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
                 try: tasks_peak = max(tasks_peak, int(memory.with_name(name).read_text()))
                 except (FileNotFoundError, ValueError): pass
             if kernel == 'lean':
-                sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
+                try:  # a measurement only: no error in it may stop this loop and its disk guard
+                    sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
+                except Exception:
+                    pass
             if shutil.disk_usage(WORK).free < 1024**3:
                 guard_stop = 'disk space below 1 GiB'
                 subprocess.run(['sudo', 'systemctl', 'stop', unit], check=False, stdout=log, stderr=log)
