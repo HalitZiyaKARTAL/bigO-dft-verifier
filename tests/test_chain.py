@@ -758,7 +758,7 @@ class ExportAndSegmentTests(unittest.TestCase):
 class AdmissionTests(unittest.TestCase):
     def test_only_the_chain_reason_is_new(self):
         source = (ROOT / 'scripts/verdicts.py').read_text()
-        self.assertIn("'total_deadline', 'not_run_chain']", source)
+        self.assertIn("'total_deadline', 'not_run_chain', 'not_run_profile']", source)
         for reason in ['build_chain_cap', 'check_chain_cap', 'chain_coverage']:
             self.assertIn(reason, verdicts.KERNEL_REASONS)
 

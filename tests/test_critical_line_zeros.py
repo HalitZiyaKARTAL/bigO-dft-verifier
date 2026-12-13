@@ -347,3 +347,58 @@ class DirectRouteTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NanodaOffTests(unittest.TestCase):
+    """Task 8a7e3fa9 (Lead, 2026-12-13): critical-line zeros runs no nanoda pass ("nanoda": false). Its nanoda needed
+    15 GB RAM and 27-35 GB swap at 4, 2 and 1 threads alike (smoke v2, run 48396510876; #348, run 49024319793: cut by
+    the check job's deadline). The receipt says nanoda incomplete (not_run_profile), and Lean Verified still holds."""
+    NAME = 'Race.bound'
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        for target, value in [('WORK', Path(tmp.name) / 'bos-verifier'), ('ART', Path(tmp.name) / 'artifacts')]:
+            p = patch.object(v, target, value); p.start(); self.addCleanup(p.stop)
+        v.ART.mkdir()
+        v.save({'schema_version': 1, 'status': 'not_verified', 'started_unix': 0, 'profile': dict(DIRECT),
+                'theorem_names': [self.NAME], 'verification_stage': 'lean',
+                'kernels': {'lean': {'status': 'passed', 'reason': 'comparator_acceptance'}, 'nanoda': {'status': 'not_started'}},
+                'axiom_audit': {'status': 'passed', 'reported_axioms': {self.NAME: ['propext']}}})
+
+    def test_only_this_profile_turns_nanoda_off_and_only_with_false(self):
+        self.assertIs(DIRECT['nanoda'], False)
+        others = json.loads((v.ROOT / 'profiles/direct.json').read_text())
+        self.assertEqual([k for k, p in others.items() if 'nanoda' in p], ['critical-line-zeros'])
+        v.check_nanoda_profile(DIRECT)
+        v.check_nanoda_profile({'runner': 'github-split'})
+        for value in [True, 'false', 0, None, 'off']:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                v.check_nanoda_profile({'nanoda': value})
+
+    def test_no_nanoda_unit_starts_and_the_receipt_says_not_run_profile(self):
+        with patch.object(v, 'sandbox_preflight', side_effect=AssertionError('verify_nanoda needs no sandbox')):
+            v.verify_nanoda()
+        # The all-kernels path (verify with no list) skips it too: no unit command is built for nanoda.
+        with patch.object(v, 'sandbox_preflight'), patch.object(v, 'sandbox_args', side_effect=AssertionError('no unit may start')):
+            v.verify(['nanoda'])
+        data = v.receipt()
+        self.assertEqual(data['kernels']['nanoda'], {'status': 'incomplete', 'reason': 'not_run_profile'})
+        self.assertEqual(data['verification_stage'], 'final')
+        # finalize writes each theorem's kernel outcomes from the kernels.
+        data['theorems'] = {self.NAME: {'lean_kernel': 'passed', 'nanoda_kernel': data['kernels']['nanoda']['status'],
+                                        'reported_axioms': ['propext']}}
+        v.receipt_status(data)
+        self.assertEqual((data['status'], data['status_reason']), ('passed', 'lean_and_axiom_passed_nanoda_incomplete'))
+        self.assertEqual(data['check_summary']['nanoda'], 'incomplete (not_run_profile)')
+
+    def test_the_lean_stage_already_says_not_run_profile(self):
+        with patch.object(v, 'verify'):
+            v.verify_lean()
+        self.assertEqual(v.receipt()['kernels']['nanoda'], {'status': 'incomplete', 'reason': 'not_run_profile'})
+
+    def test_a_profile_without_the_key_still_runs_nanoda(self):
+        data = v.receipt(); data['profile'] = {k: x for k, x in DIRECT.items() if k != 'nanoda'}; v.save(data)
+        self.assertFalse(v.nanoda_off(v.receipt()))
+        with patch.object(v, 'verify') as run:
+            v.verify_nanoda()
+        run.assert_called_once_with(['nanoda'])

@@ -118,7 +118,8 @@ It is an operation-count theorem, not a bit-complexity claim.
   `nanoda.attempts` records `nanoda_threads` of each attempt; the receipt has the last as `nanoda_threads`. A nanoda unit that
   dies of memory or time is still incomplete, which never stops Lean Verified. The pins of `anthropic-tools.json` and
   `tools-v4.33.0-rc2.json` (3SUM, prime gaps, APSP, average sensitivity) write no `num_threads`, so nanoda already runs
-  one worker there. A chain runs no nanoda.
+  one worker there. A chain runs no nanoda, and neither does a profile with `"nanoda": false` (critical-line zeros
+  only, `not_run_profile`).
 - **nanoda stack** (verifier#226). nanoda runs each checking worker with `stack_size_bytes` from its config (32 MiB by
   default), so `RUST_MIN_STACK` and `ulimit -s` do not change it. The same patch reads `COMPARATOR_NANODA_STACK_MIB`
   (256, 1024 or 4096; anything else keeps 32 MiB), writes it into the nanoda config and prints
@@ -483,6 +484,16 @@ M2 (issue #273, run 48525775703) ended `not_verified` (`lean_not_passed`), as de
 `statement_mismatch` and `mismatch: definition`. Lean ran 906 s at 4 Lake workers (peak 15.03 GB and 16.7 GiB swap)
 and nanoda stayed `pending` (`advisory_queued`), so a changed definition costs one kernel run, not two. The build
 job took 3 h 57 min and the whole run 4 h 21 min (10:30 to 14:52 UTC).
+
+No nanoda since 2026-12-13 (task 8a7e3fa9, Lead): the profile has `"nanoda": false`, so the check job runs no nanoda
+pass and the receipt says `nanoda: incomplete (not_run_profile)`; Lean Verified still holds, as on a chain
+(`not_run_chain`). Why: nanoda needed 15 GB RAM and 27 to 35 GB swap at 4, 2 and 1 threads alike (smoke v2 above, run
+48396510876), and it grew with each record: #330 26.8 GB, #331 32.2 GB, #348 (run 49024319793, 1,325 source files)
+35.4 GB when the check job's deadline cut it after 128 min, behind a Lean check of 200 min that swapped 28.6 GB. So
+fewer threads do not help (as they did for DFT), and the pass took time from the Lean check that shares the job.
+Without it, #348's check job would take about 205 of its 335 minutes. `prepare` accepts the key only as `false`;
+only this profile has it. A larger proof still needs more room for the Lean check (the chain's segmented replay, which
+runs only on Lean v4.34.1 today).
 
 The textual check that our statement still carries Anthropic's definition layer, and that the control still states
 their published theorem, is in `tests/test_critical_line_zeros.py` (`DirectRouteTests`) and runs in every job,

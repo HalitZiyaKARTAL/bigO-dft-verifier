@@ -309,6 +309,7 @@ def prepare():
                                               or profile['nanoda_threads_start'] not in NANODA_THREADS):
         raise ValueError('nanoda_threads_start must be one of the nanoda thread counts')
     check_large_check_swap(profile)
+    check_nanoda_profile(profile)
     check_chain_profile(profile, request)
     WORK.mkdir(parents=True, exist_ok=False)
     (WORK / 'control').mkdir(); (WORK / 'tools').mkdir()
@@ -709,6 +710,26 @@ def large_check_swap():
     return isinstance(profile, dict) and profile.get('large_check_swap') is True
 
 
+# Task 8a7e3fa9 (Lead, 2026-12-13): a profile with "nanoda": false runs no nanoda pass. Only critical-line zeros has it:
+# its nanoda needed 15 GB RAM and 27-35 GB swap at 4, 2 and 1 threads alike (verifier#271 smoke v2, run 48396510876; #348,
+# run 49024319793: cut by the check job's deadline after 128 min), and it slowed the Lean check that shares the job. A
+# nanoda that does not run never stops Lean Verified (as a chain, which runs none: not_run_chain); the receipt says
+# nanoda incomplete (not_run_profile).
+NANODA_OFF = {'status': 'incomplete', 'reason': 'not_run_profile'}
+
+
+def check_nanoda_profile(profile):
+    """prepare refuses a nanoda key that is not false: the key can only turn the advisory nanoda pass off."""
+    if 'nanoda' in profile and profile['nanoda'] is not False:
+        raise ValueError('nanoda must be false when a profile sets it')
+
+
+def nanoda_off(data):
+    """True when the receipt's profile (a reviewed file, saved in the receipt by prepare) sets nanoda false."""
+    profile = data.get('profile')
+    return isinstance(profile, dict) and profile.get('nanoda') is False
+
+
 def chain_swap_bytes():
     """The swap size of a chain unit: SWAP_DIR's free disk less CHAIN_SWAP_DISK_RESERVE, in whole GiB, from
     SWAP_BYTES to CHAIN_SWAP_MAX_BYTES. A swap file that this job made already counts as free."""
@@ -860,6 +881,8 @@ def verify(kernels=None):
     deadline = receipt()['started_unix'] + DEADLINE_SECONDS
     for kernel in kernels or ['lean', 'audit', 'nanoda']:
         data = receipt()
+        if kernel == 'nanoda' and nanoda_off(data):
+            data['kernels']['nanoda'] = dict(NANODA_OFF); save(data); continue
         if time.time() >= deadline:
             data['status'] = 'timeout'
             if kernel == 'nanoda':
@@ -1268,13 +1291,17 @@ def verify_lean():
     verify(['lean', 'audit'])
     data = receipt()
     data['verification_stage'] = 'lean'
-    data['kernels']['nanoda'] = {'status': 'pending', 'reason': 'advisory_queued'}
+    data['kernels']['nanoda'] = dict(NANODA_OFF) if nanoda_off(data) else {'status': 'pending', 'reason': 'advisory_queued'}
     save(data)
 
 
 def verify_nanoda():
-    verify(['nanoda'])
-    data = receipt()
+    if nanoda_off(receipt()):
+        data = receipt()
+        data['kernels']['nanoda'] = dict(NANODA_OFF)
+    else:
+        verify(['nanoda'])
+        data = receipt()
     data['verification_stage'] = 'final'
     save(data)
 
