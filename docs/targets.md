@@ -422,4 +422,34 @@ A maintainer can also rerun OpenAI's own proof of `W_r(k) > k^{k ⌊log₂ r⌋/
 (`profiles/van-der-waerden.json`) stays closed to issues and PRs. See
 [its statement README](../challenges/van-der-waerden/README.md).
 
+## Contingency-table sampling
+
+NOT OPEN YET (verifier #321): the statement, the profile, the target and the form option exist, and the
+maintainer smoke and mutation runs come first (`submissions.CLOSED`). A submission issue is answered and
+starts no run until this section says open.
+
+Issue route only. Use Lean `leanprover/lean4:v4.34.1` and the Mathlib pin in `profiles/lake-manifest.json`
+(the DFT pin). The trusted statement is `challenges/other-contingency-tables/Statement.lean`, namespace
+`BigOSpeedrun.ContingencyTables`. It imports `Mathlib`. Copy it byte for byte into your sources (for example
+`Submission/ContingencyTablesStatement.lean`) and import it; do not define its names again in your own files. For an
+exact reduced fraction `p / q`:
+
+```lean
+import Submission.ContingencyTablesStatement
+
+theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound ((p : ℚ) / q) := by
+  -- Supply the proof.
+```
+
+`Bound A` says that the inverse spectral gap of EcoDataLab's feasible ideal chain is at most `A d^17`, with
+`d = 10 + (m+1)(n+1)`, for all finite linearly ordered index sets and all natural margins with equal totals: the
+variance of every real function on the states is at most `A d^17` times its energy. The exponent 17 is fixed. The
+chain is EcoDataLab's `Math115.IdealOracleScales.feasibleChain` (github.com/EcoDataLab/contingency-tables at
+`d851f005`), built from OpenAI's #115 proof code (openai/math at `fd4aeeb2`); no upstream challenge states it. The
+statement copies its definition closure from those two pins byte for byte, in 53 marked blocks. A smaller `A` is
+better; the form takes an exact reduced fraction with `0 < A ≤ 80000` (`Bound 0` is false; `80000` is EcoDataLab's
+own Lean bound, `Bound 80000` in `Validation.lean`). Put every other source your proof imports under `Submission/`,
+with imports renamed to `Submission.*`; the `Submission` root builds with `autoImplicit = false`. The Lean source
+must be under 150 MB in total. See [the statement README](../challenges/other-contingency-tables/README.md).
+
 Integer multiplication has no trusted statement in this gate.

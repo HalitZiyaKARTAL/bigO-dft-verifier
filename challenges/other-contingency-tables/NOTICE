@@ -1,0 +1,30 @@
+Contingency tables statement for Big O Speedrun
+
+Statement.lean, the 53 marked blocks before the `BigOSpeedrun` namespace
+  Declarations copied byte for byte from two pinned repositories, each block
+  marked with its source file and line numbers (provenance.json lists all 53):
+  - Copyright OpenAI. Licensed under the Apache License, Version 2.0 (LICENSE).
+    Source: https://github.com/openai/math
+    Commit: fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb (result #115), lean/OAI/...
+  - Copyright 2026 EcoDataLab contributors. Licensed under the Apache License,
+    Version 2.0 (LICENSE). Their NOTICE says the work builds on OpenAI result
+    #115 and uses OpenAI Codex assistance.
+    Source: https://github.com/EcoDataLab/contingency-tables
+    Commit: d851f00508840e5182fe5e9328446e65626f6e6b, formal/Math115/...
+  Only scope lines were changed: 19 `open` lines lost namespaces that hold no
+  copied declaration, and 3 such lines were removed. Two
+  theorems lost the word `private` (a private name can never match a copy).
+
+Statement.lean, namespace BigOSpeedrun.ContingencyTables
+  New parameterized adapter for https://bigospeedrun.com/other/contingency-tables.
+  Licensed under the Apache License, Version 2.0 (LICENSE).
+  Prepared with assistance from Claude (Anthropic). It does not modify the
+  copied declarations, and neither OpenAI nor EcoDataLab authored it.
+
+Validation.lean
+  Checks of the statement, not part of the trusted target. Licensed under the
+  Apache License, Version 2.0. Prepared with assistance from Claude (Anthropic).
+  stateOfTable copies the construction of EcoDataLab's
+  Math115.PhysicalStateNonempty.states_nonempty_of_table (formal/Math115/
+  PhysicalStateNonempty.lean lines 60-112); the chain lemmas follow
+  openai/math CommonBases.lean (FiniteChain.stationary, energy_eq, energy_nonneg).

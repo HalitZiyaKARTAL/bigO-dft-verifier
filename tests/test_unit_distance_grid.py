@@ -153,4 +153,4 @@ class ProfileTests(unittest.TestCase):
         # Smoke #250 (run 47439959523) passed and the mutation #251 (run 47442513581) was refused with statement_mismatch.
         self.assertNotIn('unit-distance-grid', s.CLOSED)
         form = (ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text()
-        self.assertIn('prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros]', form)
+        self.assertIn('prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros, contingency-tables]', form)

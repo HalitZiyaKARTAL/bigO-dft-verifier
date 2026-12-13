@@ -1,0 +1,88 @@
+# Contingency tables: trusted statement
+
+Board: https://bigospeedrun.com/other/contingency-tables
+
+`Statement.lean` is the trusted statement of the `contingency-tables` profile. It is not a proof of a
+bound. For a reduced fraction `p / q` of whole numbers, the race target is:
+
+```lean
+theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound ((p : ℚ) / q) := by
+  -- proof supplied by a contributor
+```
+
+A smaller `p / q` is better. The verifier supplies the statement and puts the submitted constant in
+place of `p / q`. The contributor does not choose the board or the definitions.
+
+## What `Bound A` says
+
+```lean
+def Bound (A : ℚ) : Prop :=
+  ∀ {I J : Type} [Fintype I] [Fintype J] [LinearOrder I] [LinearOrder J]
+    (r : I → ℕ) (c : J → ℕ) (htotal : ∑ i, r i = ∑ j, c j) (H : IdealStates r c → ℝ),
+    (feasibleChain r c htotal).variance H ≤
+      ((A : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ) ^ 17) * (feasibleChain r c htotal).energy H
+```
+
+For all finite, linearly ordered row and column index types, all natural row margins `r` and column margins `c`
+with equal totals, and every real function `H` on the states of the chain, the variance of `H` is at most
+`A d^17` times its energy (its Dirichlet form). So the inverse spectral gap of the chain is at most `A d^17`,
+with `d = dimensionAllowance = 10 + (m+1)(n+1)` for `m` rows and `n` columns. The exponent `17` is fixed; the
+board records `A`, and a smaller `A` is better. `Bound` is monotone: a proof at `A` gives every larger
+constant (`bound_mono` in `Validation.lean`).
+
+The chain is EcoDataLab's feasible ideal auxiliary chain `Math115.IdealOracleScales.feasibleChain`: their
+completion chain on the physical states at the scales `U = 5d^3` and `L = 3d`, built from OpenAI's #115 proof
+code (the Metropolis completion chain, the small-cell proposal and the physical repair graph). No upstream
+challenge file states this chain: OpenAI's comparator challenge for #115 states the sampler and the counting
+results, not the chain. So the trusted statement is EcoDataLab's chain, built from OpenAI's proof code, as Nil
+decided on 2026-12-12 (verifier #321).
+
+`A = 0` is false (`not_bound_zero` in `Validation.lean`: on two rows and two columns with all margins `1`
+the chain has two states, and the indicator of one has positive variance). The form refuses `A ≤ 0`
+(`submissions.ZERO_REFUSED`, and the digit grammar has no minus sign). The largest constant the form takes is
+`80000`, EcoDataLab's own Lean bound: `bound_80000_iff` in `Validation.lean` shows that `Bound 80000` is the type
+of their theorem `Math115.IdealRepairRefinement.feasibleChain_poincare_d17_refined` (`128 * 5^4 = 80000`), term
+for term.
+
+## Source
+
+Everything before `namespace BigOSpeedrun.ContingencyTables` is copied byte for byte from two pinned
+repositories (both Apache-2.0):
+
+- https://github.com/openai/math at `fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb` (`lean/OAI/...`), and
+- https://github.com/EcoDataLab/contingency-tables at `d851f00508840e5182fe5e9328446e65626f6e6b`
+  (`formal/Math115/...`).
+
+The copied part is the definition closure of `feasibleChain`, `IdealStates`, `dimensionAllowance` and
+`FiniteChain.variance`/`energy`: every definition they use, and every lemma those definitions use, with its
+proof (384 declarations, 2,006 source lines, 423 of them in definitions). It is in 53 blocks, one per upstream
+file, in import order. Each block starts with a marker `-- source: <repository> <commit> <path>, lines ...` that
+names the upstream lines it keeps, and each is wrapped in its own `section ... end`, so the `open` and `variable`
+lines of one file do not reach the next. The only changed lines are scope lines: 19 `open` lines lost
+namespaces that hold no copied declaration, and 3 such lines are removed (Lean rejects an `open` of an unknown
+namespace). Two theorems lose the word `private` (`sum_decrease_one` in `Model.lean`, `accept_mass` in
+`MetropolisChain.lean`): Comparator matches constants by name, and a private name carries its module, so a copy
+could never match it. No other line inside a declaration is changed. The file imports `Mathlib` (the upstream files import parts of
+the same Mathlib).
+
+To check the copy against the pinned sources, clone both repositories and run
+`python3 -I check_copy.py Statement.lean <EcoDataLab clone> <openai/math clone>`: it reads the pinned commits from
+the clones' git objects and compares every kept line with the upstream line its marker names. `provenance.json` lists the 53 files with their sha256.
+
+`namespace BigOSpeedrun.ContingencyTables` with `Bound` is ours (prepared with assistance from Claude
+(Anthropic)). It changes no copied declaration, and neither OpenAI nor EcoDataLab authored the
+parameterization. See `provenance.json` and `NOTICE`. The review is in verifier issue #321.
+
+## Submitting
+
+Copy `Statement.lean` byte for byte into your sources (for example `Submission/ContingencyTablesStatement.lean`),
+and import it where you state `Race.bound`. Your proof may not define the copied names again: import them from
+the copy. Put every other source under `Submission/`, with imports renamed to `Submission.*`. The `Submission`
+root builds with `autoImplicit = false`, Lean `leanprover/lean4:v4.34.1` and the Mathlib pin in
+`profiles/lake-manifest.json`. The Lean source must be under 150 MB in total.
+
+## Validation
+
+`Validation.lean` (not trusted) builds with the statement on the profile's Lean and Mathlib:
+`bound_mono`, `bound_80000_iff` and `not_bound_zero`, each with the axioms `propext`, `Classical.choice` and
+`Quot.sound` only.

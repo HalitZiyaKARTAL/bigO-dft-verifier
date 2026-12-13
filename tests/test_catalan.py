@@ -86,7 +86,7 @@ class OpenTests(unittest.TestCase):
         self.assertIn('catalan', str(error.exception))
         self.assertEqual(s.board_line('catalan'), "Catalan's constant board: https://bigospeedrun.com/other/catalan")
         form = (ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text()
-        self.assertIn('options: [dft, 3sum, apsp, average-sensitivity, catalan, subset-sum, snaky, heilbronn-triangle, directed-sssp, prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros]', form)
+        self.assertIn('options: [dft, 3sum, apsp, average-sensitivity, catalan, subset-sum, snaky, heilbronn-triangle, directed-sssp, prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros, contingency-tables]', form)
 
     def select(self, item):
         import queue_lease
