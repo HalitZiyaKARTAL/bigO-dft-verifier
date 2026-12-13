@@ -822,6 +822,39 @@ def nocache_bytes(stat_text):
     return sum(fields.values()) if 'anon' in fields else None
 
 
+# Task 8a7e3fa9 step 2 (critical-line zeros): a unit has one memory peak, so a receipt cannot say whether the export
+# (lean4export) or Comparator's kernel replay holds the peak of the Lean unit. In the Lean unit, the sampler notes for
+# each process name when it was first and last seen, and the unit's peaks so far at those two samples. It reads the
+# process names, not the log: a line that the unit prints can stay in a buffer until the process ends.
+PHASE_NAMES_MAX = 16
+
+
+def sample_processes(procs, seconds, peak, swap_peak, phases, proc_root=Path('/proc')):
+    """Adds this sample to phases ({name: record}) from the unit's cgroup.procs. At most PHASE_NAMES_MAX names."""
+    try:
+        pids = procs.read_text().split()
+    except (FileNotFoundError, OSError):
+        return
+    for pid in pids:
+        try:
+            name = (proc_root / pid / 'comm').read_text().strip()
+        except (FileNotFoundError, OSError):
+            continue
+        if name not in phases:
+            if len(phases) >= PHASE_NAMES_MAX:
+                continue
+            phases[name] = {'first_seconds': round(seconds, 1), 'first_peak_cgroup_bytes': peak,
+                            'first_peak_swap_bytes': swap_peak, 'pids': set()}
+        phases[name].update(last_seconds=round(seconds, 1), last_peak_cgroup_bytes=peak, last_peak_swap_bytes=swap_peak)
+        phases[name]['pids'].add(pid)
+
+
+def process_phases(phases):
+    """The receipt form of phases: the number of processes in place of their ids."""
+    return {name: {**{k: v for k, v in record.items() if k != 'pids'}, 'processes': len(record['pids'])}
+            for name, record in phases.items()}
+
+
 def launch_github(kernel, command_args, deadline, log_mode='w'):
     """One systemd-run unit per stage with its own caps; returns exit code, unit result, guard stop, start, usage."""
     swap_limit = kernel_swap_limit(kernel)
@@ -844,7 +877,7 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             '--property=RuntimeMaxSec=' + str(remaining), '--property=TasksMax=' + str(TASKS_MAX), *command_args]
     print(f'{kernel}: isolated check started', flush=True)
     start, peak, swap_peak, tasks_peak, guard_stop = time.monotonic(), 0, 0, 0, None
-    nocache_peak = None
+    nocache_peak, phases = None, {}
     with (ART / f'{kernel}.log').open(log_mode) as log:
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         while proc.poll() is None:
@@ -860,6 +893,8 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             for name in ['pids.peak', 'pids.current']:
                 try: tasks_peak = max(tasks_peak, int(memory.with_name(name).read_text()))
                 except (FileNotFoundError, ValueError): pass
+            if kernel == 'lean':
+                sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
             if shutil.disk_usage(WORK).free < 1024**3:
                 guard_stop = 'disk space below 1 GiB'
                 subprocess.run(['sudo', 'systemctl', 'stop', unit], check=False, stdout=log, stderr=log)
@@ -872,6 +907,8 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
              'sampled_peak_tasks': tasks_peak, 'tasks_limit': TASKS_MAX}
     if nocache_peak is not None:
         usage['sampled_peak_nocache_bytes'] = nocache_peak
+    if phases:
+        usage['process_phases'] = process_phases(phases)
     return code, systemd_result, guard_stop, start, usage
 
 

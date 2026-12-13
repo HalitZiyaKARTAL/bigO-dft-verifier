@@ -193,6 +193,12 @@ It contains `direct-submission.json`, schema version 1:
   for memory (`systemd_result` `oom-kill`) always has the warning "out-of-memory kill", whatever its ratios, because the
   no-cache peak is a 1-second sample and can miss the last climb. The peaks are samples. The job summary
   repeats the warnings (tasks c46608b8, 393f7f42).
+  The Lean unit (`kernels.lean` and each of its `attempts`) also has `process_phases`: for each process name in the
+  unit (at most 16; for example `lean4export` for the export and `comparator` for the kernel replay), the first and
+  the last 1-second sample that saw it (`first_seconds`, `last_seconds`, from the unit start), the unit's
+  `memory.peak` and swap peak so far at those two samples, and the number of processes. The peak so far when
+  `lean4export` was last seen is the peak of the build and the export; a higher final peak comes from the replay.
+  The sampler reads process names, not the log, because a printed line can wait in a buffer (task 8a7e3fa9).
 - `record_gate`: the snapshot of the best Lean Verified row (or the end of the profile range) used for the admission-to-run check.
 
 The importer independently binds repository, approved verifier revision, workflow

@@ -176,6 +176,33 @@ class ResourceReportTests(unittest.TestCase):
                           'lean segment check2: out-of-memory kill'])
         self.assertEqual(v.resource_report({'build': {'attempts': [{'lake_jobs': 1, 'systemd_result': ['oom-kill']}]}})['warnings'], [])
 
+    def test_process_phases_note_first_and_last_sample_of_each_name(self):
+        # Task 8a7e3fa9 step 2: the export (lean4export) and the replay (comparator) of the Lean unit, from cgroup.procs.
+        with tempfile.TemporaryDirectory() as tmp:
+            root, procs = Path(tmp) / 'proc', Path(tmp) / 'cgroup.procs'
+            for pid, name in [('10', 'comparator'), ('11', 'lean4export'), ('12', 'lean4export')]:
+                (root / pid).mkdir(parents=True); (root / pid / 'comm').write_text(name + '\n')
+            phases = {}
+            procs.write_text('10\n11\n')
+            v.sample_processes(procs, 5.04, 100, 0, phases, root)
+            procs.write_text('10\n12\n99\n')  # 99 ended between the two reads: skipped
+            v.sample_processes(procs, 9.0, 300, 7, phases, root)
+            procs.write_text('10\n')
+            v.sample_processes(procs, 20.0, 900, 50, phases, root)
+            v.sample_processes(Path(tmp) / 'gone', 21.0, 950, 50, phases, root)  # the unit has ended: no change
+            self.assertEqual(v.process_phases(phases), {
+                'comparator': {'first_seconds': 5.0, 'first_peak_cgroup_bytes': 100, 'first_peak_swap_bytes': 0,
+                               'last_seconds': 20.0, 'last_peak_cgroup_bytes': 900, 'last_peak_swap_bytes': 50, 'processes': 1},
+                'lean4export': {'first_seconds': 5.0, 'first_peak_cgroup_bytes': 100, 'first_peak_swap_bytes': 0,
+                                'last_seconds': 9.0, 'last_peak_cgroup_bytes': 300, 'last_peak_swap_bytes': 7, 'processes': 2}})
+            # At most PHASE_NAMES_MAX names.
+            many = {}
+            for i in range(v.PHASE_NAMES_MAX + 3):
+                (root / str(100 + i)).mkdir(); (root / str(100 + i) / 'comm').write_text(f'p{i}\n')
+            procs.write_text('\n'.join(str(100 + i) for i in range(v.PHASE_NAMES_MAX + 3)))
+            v.sample_processes(procs, 1.0, 1, 0, many, root)
+            self.assertEqual(len(many), v.PHASE_NAMES_MAX)
+
     def test_nocache_bytes_sums_what_the_kernel_cannot_drop(self):
         text = '\n'.join(['anon 1000', 'file 99999', 'kernel 5000', 'kernel_stack 10', 'pagetables 20', 'sec_pagetables 0',
                           'percpu 30', 'sock 40', 'vmalloc 50', 'shmem 60', 'file_mapped 777', 'slab_reclaimable 888',
