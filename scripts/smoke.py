@@ -228,12 +228,26 @@ CT_MUTATIONS = {
     'contingency-tables-m1-bound18-20629e6-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M1_COMMIT),
     'contingency-tables-m2-idealu-86b014d-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M2_COMMIT),
 }
+# The GRH measuring run (Lead, 2026-12-14, verifier #327): leanprover-community/riemann-hypothesis at 2d39be8e
+# (Apache-2.0, Lean v4.35.0, 803 files, about 477k lines; the proof is Levent Alpoge's, with Claude), checked as its own
+# submission against challenges/grh-measure/Statement.lean. It opens no route and gives no row: the key
+# 'grh-measure' is in submissions.CLOSED and the run is test_only. Its purpose is a cost measurement, because a
+# deterministic-factoring submission (verifier #327) imports this proof: build time, export time, replay time, peak
+# memory and swap decide whether that route can run at all. Its lake-manifest.json is equal, package for package, to
+# profiles/factoring-lake-manifest.json (Mathlib 56a00585), so it needs no new pin and no patch. nanoda is off in the
+# profile (Lead: Lean alone decides the question at this size), and our rules carry no --tstack, so a stack overflow is
+# reported as "no measurement", not as "does not fit".
+GRH_REPO = 'https://github.com/leanprover-community/riemann-hypothesis'
+GRH_COMMIT = '2d39be8e0f21c2e58b067f6e70e6d21dc63a4c99'
+GRH_FIXTURE = ('grh-measure', '1', GRH_REPO, GRH_COMMIT)
+GRH_TAG = 'grh-measure-2d39be8-v1'
 # Smokes that post nothing and run only on a maintainer test issue.
 SILENT = {CATALAN_TAG: CATALAN_FIXTURE, SS_TAG: SS_FIXTURE, SNAKY_TAG: SNAKY_FIXTURE, **SNAKY_MUTATIONS,
           HB_TAG: HB_FIXTURE, **HB_MUTATIONS, SSSP_TAG: SSSP_FIXTURE, **SSSP_MUTATIONS, PG_TAG: PG_FIXTURE, **PG_MUTATIONS,
           SAT_TAG: SAT_FIXTURE, **SAT_MUTATIONS, UDG_TAG: UDG_FIXTURE, **UDG_MUTATIONS,
           MP_TAG: MP_FIXTURE, **MP_MUTATIONS, VDW_TAG: VDW_FIXTURE, **VDW_MUTATIONS,
-          CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS, CT_TAG: CT_FIXTURE, **CT_MUTATIONS}
+          CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS, CT_TAG: CT_FIXTURE, **CT_MUTATIONS,
+          GRH_TAG: GRH_FIXTURE}
 
 
 def fixture(sub):

@@ -253,7 +253,10 @@ class DirectRouteTests(unittest.TestCase):
         # chain unit's swap (free /mnt less 10 GiB, up to 64 GiB). Only this profile has the key (Lead, 2026-12-09).
         self.assertIs(DIRECT['large_check_swap'], True)
         others = json.loads((v.ROOT / 'profiles/direct.json').read_text())
-        self.assertEqual([k for k, p in others.items() if 'large_check_swap' in p], ['critical-line-zeros'])
+        # Lead, 2026-12-14 (verifier #327): the closed GRH measuring key is the second holder. It is not a race, it
+        # measures a proof of the same size, and its check job needs the same swap.
+        self.assertEqual([k for k, p in others.items() if 'large_check_swap' in p],
+                         ['critical-line-zeros', 'grh-measure'])
         v.check_large_check_swap(DIRECT)
         submission = {'problem': 'critical-line-zeros'}
         self.assertEqual(s.runner(submission), 'github-split')
@@ -368,7 +371,10 @@ class NanodaOffTests(unittest.TestCase):
     def test_only_this_profile_turns_nanoda_off_and_only_with_false(self):
         self.assertIs(DIRECT['nanoda'], False)
         others = json.loads((v.ROOT / 'profiles/direct.json').read_text())
-        self.assertEqual([k for k, p in others.items() if 'nanoda' in p], ['critical-line-zeros'])
+        # Lead, 2026-12-14 (verifier #327): the closed GRH measuring key is the second holder, and for the same
+        # reason it is false there: Lean alone decides whether that proof fits our jobs.
+        self.assertEqual([k for k, p in others.items() if 'nanoda' in p], ['critical-line-zeros', 'grh-measure'])
+        self.assertIs(others['grh-measure']['nanoda'], False)
         v.check_nanoda_profile(DIRECT)
         v.check_nanoda_profile({'runner': 'github-split'})
         for value in [True, 'false', 0, None, 'off']:

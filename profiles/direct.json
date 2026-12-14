@@ -343,5 +343,36 @@
     "bound_kind": "coefficient",
     "maximum": "80000",
     "upstream_commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb"
+  },
+  "grh-measure": {
+    "challenge_file": "challenges/grh-measure/Statement.lean",
+    "challenge_sha256": "8a87e94dcbf02b2c8d592bae8c52b99a90f4347fd4fa74f661084304ce75096a",
+    "lean_toolchain": "leanprover/lean4:v4.35.0",
+    "manifest_file": "profiles/factoring-lake-manifest.json",
+    "tools_file": "profiles/tools-v4.35.0.json",
+    "solution_module": "Main",
+    "source_roots": [
+      "Lib",
+      "Main",
+      "New",
+      "Statements"
+    ],
+    "source_subdir": "src",
+    "theorem_names": [
+      "LFunction_eq_zero_re"
+    ],
+    "bound_kind": "coefficient",
+    "maximum": "1",
+    "upstream_commit": "2d39be8e0f21c2e58b067f6e70e6d21dc63a4c99",
+    "source_lean_options": {
+      "autoImplicit": false,
+      "relaxedAutoImplicit": false,
+      "maxSynthPendingDepth": 3,
+      "pp.unicode.fun": true,
+      "maxHeartbeats": 4000000
+    },
+    "runner": "github-split",
+    "large_check_swap": true,
+    "nanoda": false
   }
 }

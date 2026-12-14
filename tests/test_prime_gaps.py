@@ -100,7 +100,9 @@ class ProfileTests(unittest.TestCase):
         profiles = json.loads((ROOT / 'profiles/direct.json').read_text())
         profiles.update({p.name: json.loads(p.read_text()) for p in (ROOT / 'profiles').glob('*.json') if p.name != 'direct.json'})
         holders = {name for name, p in profiles.items() if isinstance(p, dict) and ({'source_lean_options', 'source_data_suffixes'} & set(p))}
-        self.assertEqual(holders, {'prime-gaps', 'unit-distance-grid', 'matroid-prophet', 'critical-line-zeros'})
+        # Lead, 2026-12-14: grh-measure is the fifth (the options of the GRH package's own lakefile); no data files.
+        self.assertEqual(holders, {'prime-gaps', 'unit-distance-grid', 'matroid-prophet', 'critical-line-zeros',
+                                   'grh-measure'})
         data_holders = {name for name, p in profiles.items() if isinstance(p, dict) and 'source_data_suffixes' in p}
         self.assertEqual(data_holders, {'prime-gaps'})
 

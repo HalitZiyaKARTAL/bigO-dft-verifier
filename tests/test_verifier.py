@@ -334,7 +334,13 @@ class LeanOptionBoundsTests(unittest.TestCase):
                 continue
             options = [profile.get('source_lean_options', {})]
             options += [d.get('lean_options', {}) for d in profile.get('solution_dependencies', [])]
-            self.assertFalse([o for o in options if 'maxHeartbeats' in o], profile['challenge_file'])
+            holders = [o for o in options if 'maxHeartbeats' in o]
+            if profile['challenge_file'] == 'challenges/grh-measure/Statement.lean':
+                # The one reviewed holder (Lead, 2026-12-14, verifier #327): the closed GRH measuring profile, with
+                # exactly the value of that package's own lakefile. The cap is the ceiling of the range, not a licence.
+                self.assertEqual([o['maxHeartbeats'] for o in holders], [4_000_000])
+                continue
+            self.assertFalse(holders, profile['challenge_file'])
 
 
 if __name__ == '__main__': unittest.main()

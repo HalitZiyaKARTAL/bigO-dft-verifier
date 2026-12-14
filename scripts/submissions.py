@@ -303,7 +303,12 @@ HIGHER = {'dft', 'heilbronn-triangle', '3sat', 'matroid-prophet', 'van-der-waerd
 # sorryAx (issue #352, run 49165763753), M1 (Bound with d ^ 18) was refused with statement_mismatch on
 # BigOSpeedrun.ContingencyTables.Bound (issue #353, run 49168980745), and M2 (idealU d := 5 * d ^ 3 + 0) was refused with
 # statement_mismatch on Math115.IdealOracleScales.idealU (issue #354, run 49173304672).
-CLOSED = set()
+# 'grh-measure' is not a race: it is the closed, test-only key of the GRH measuring run (Lead, 2026-12-14, verifier
+# #327). It measures what the Generalized Riemann Hypothesis proof (leanprover-community/riemann-hypothesis
+# 2d39be8e, Apache-2.0) costs in our own jobs, because a deterministic-factoring submission imports it. Being in
+# CLOSED, it is not offered by the form and no issue or pull request can select it; only the pinned maintainer smoke
+# (smoke.GRH_FIXTURE, test_only) runs it, and it publishes nothing.
+CLOSED = {'grh-measure'}
 
 
 def form_error(body):
@@ -445,6 +450,10 @@ def challenge_source(submission):
     profile, _ = resolve_request(request)
     base = (ROOT / profile['challenge_file']).read_text()
     if submission.get('entrypoint') == 'dft233':
+        return base
+    if submission['problem'] == 'grh-measure':
+        # The measuring run has no bound to substitute: its challenge file already states the theorem it checks
+        # (LFunction_eq_zero_re), as the GRH repository's own Challenge.lean does.
         return base
     if submission['problem'] == SSSP:
         args = ' '.join(f'(({e.numerator} : ℚ) / {e.denominator})' for e in parse_sssp(submission['bound']))

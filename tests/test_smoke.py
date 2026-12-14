@@ -774,3 +774,46 @@ class HeilbronnSmokeTests(SubsetSumSmokeTests):
             record.assert_not_called()
             self.assertEqual((self.tmp/'output').read_text(),'proceed=true\n')
 
+
+class GrhMeasureSmokeTests(SubsetSumSmokeTests):
+    """The GRH measuring run (Lead, 2026-12-14, verifier #327): leanprover-community/riemann-hypothesis at its own
+    v4.35.0 commit, on a maintainer test issue only, test_only, silent, no record gate. Its key is CLOSED, so no
+    issue or pull request of anyone else can select it, and it opens no route and gives no row."""
+    REPO = 'https://github.com/leanprover-community/riemann-hypothesis'
+
+    def issue(self,labels=('test',),**fields):
+        from test_submissions import issue
+        problem,bound,repo,commit=smoke.GRH_FIXTURE
+        item=issue(95,**{'problem':problem,'bound':bound,'commit':commit,**fields})
+        item['body']=item['body'].replace('https://github.com/example/proof',repo)
+        return dict(item,labels=[{'name':name} for name in labels])
+
+    def test_fixture(self):
+        self.assertEqual(smoke.GRH_FIXTURE,('grh-measure','1',self.REPO,'2d39be8e0f21c2e58b067f6e70e6d21dc63a4c99'))
+        self.assertEqual(smoke.GRH_TAG,'grh-measure-2d39be8-v1')
+        self.assertEqual(smoke.SILENT[smoke.GRH_TAG],smoke.GRH_FIXTURE)
+        # The one key of a smoke that is closed to everyone else.
+        self.assertIn('grh-measure',s.CLOSED)
+        self.assertEqual({p for _,(p,*_rest) in smoke.SILENT.items()}&s.CLOSED,{'grh-measure'})
+
+    def test_dispatch_selects_one_silent_issue_entry(self):
+        selected=self.dispatch(self.issue())
+        self.assertEqual(smoke.fixture(selected['submission']),smoke.GRH_FIXTURE)
+        self.assertEqual((selected['test_only'],selected['live_smoke'],selected['lease_kind']),(True,smoke.GRH_TAG,'smoke'))
+        self.assertTrue(selected['record_gate']['test_only'])
+        self.assertTrue(smoke.active(selected));self.assertTrue(smoke.silent(selected))
+        self.assertEqual(selected['inputs']['challenge_file'],'challenges/grh-measure/Statement.lean')
+        self.assertIn('matrix='+s.canonical({'include':[{'issue_number':95,'login':'submitter','route':'issue','split':True}]}),
+                      (self.tmp/'output').read_text())
+        for field,value in [('test_only',False),('live_smoke',smoke.CLZ_TAG),('route','pull_request'),
+                            ('submission',dict(selected['submission'],commit='c'*40))]:
+            with self.subTest(field=field,value=value):
+                self.assertFalse(smoke.active(dict(selected,**{field:value})))
+
+    def test_only_a_maintainer_test_issue_with_the_fixture_form(self):
+        for item in [self.issue(labels=()),self.issue(bound='1/2'),self.issue(commit='b'*40)]:
+            with self.subTest(body=item['body'],labels=item['labels']),self.assertRaises(ValueError):
+                self.dispatch(item)
+        with self.assertRaises(ValueError):
+            self.dispatch(self.issue(),actor='someone-else')
+        self.assertFalse(Path('requests').exists())
