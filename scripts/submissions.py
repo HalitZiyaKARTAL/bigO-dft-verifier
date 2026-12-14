@@ -73,6 +73,31 @@ def dft_rate(submission):
     return rate_constant(bound[len(RATE):])
 
 
+# Contingency tables (verifier #371, Lead 2026-12-14): the trusted statement is Bound p A, the inverse gap bound A d^p. The
+# form takes "A*d^p", or a bare "A", which keeps its meaning from #321: p = 17 (CT_DEGREE). p is a whole number from 0 to
+# CT_DEGREE, written without leading zeros; A is a reduced rational with the digit limit of the problem. The board ranks a
+# smaller p first, then a smaller A (Validation.lean: bound_mono_exp and bound_mono), so the gate compares (p, A)
+# lexicographically. The profile range ends at (CT_DEGREE, profile maximum) = 80000 d^17, EcoDataLab's own Lean bound.
+CT = 'contingency-tables'
+CT_DEGREE = 17
+CT_FORM = re.compile(r'(?P<a>[^*]+)\*d\^(?P<p>0|[1-9][0-9]?)')
+
+
+def ct_bound(text):
+    """(p, A) of a contingency-tables bound text ("A" or "A*d^p"), or ValueError. A 0 is read only as the bare "0" (the
+    form refuses it, ZERO_REFUSED; a maintainer smoke may pass it)."""
+    digits = bound_digits(CT)
+    number = rf'(?:0|[1-9][0-9]{{0,{digits - 1}}})(?:/[1-9][0-9]{{0,{digits - 1}}})?'
+    match = CT_FORM.fullmatch(text) if isinstance(text, str) else None
+    a, p = (match['a'], int(match['p'])) if match else (text, CT_DEGREE)
+    if not isinstance(a, str) or not re.fullmatch(number, a) or str(Fraction(a)) != a or (match and Fraction(a) == 0):
+        raise ValueError(f'bound must be A or A*d^p for {CT}: A a positive integer or a reduced fraction p/q (no '
+                         f'decimals) with at most {digits} digits in each, p a whole number from 0 to {CT_DEGREE}')
+    if p > CT_DEGREE:
+        raise ValueError(f'bound is outside the problem range: the exponent p must be at most {CT_DEGREE}')
+    return p, Fraction(a)
+
+
 def rate_rounded(c):
     """C rounded up to RATE_PLACES decimals, exact: ceil(C * 10^4) / 10^4."""
     return Fraction(math.ceil(c * 10 ** RATE_PLACES), 10 ** RATE_PLACES)
@@ -206,6 +231,12 @@ def validate_submission(value):
     elif dft_rate(value) is not None:
         # A rate bound "sqrtloglog:C" (RATE); the text is already the normal form.
         bound, bound_text = None, value['bound']
+    elif value['problem'] == CT:
+        # "A" or "A*d^p" (ct_bound); the text is already the normal form. The range ends at (CT_DEGREE, maximum).
+        p, a = ct_bound(value['bound'])
+        if p == CT_DEGREE and a > Fraction(profiles[CT]['maximum']):
+            raise ValueError('bound is outside the problem range')
+        bound, bound_text = None, value['bound']
     else:
         # A digit limit per integer of the bound (bound_digits).
         digits = bound_digits(value['problem'])
@@ -302,7 +333,8 @@ HIGHER = {'dft', 'heilbronn-triangle', '3sat', 'matroid-prophet', 'van-der-waerd
 # repacked on our statement): the smoke passed (issue #351, run 49162478646), the control was refused at the axiom audit on
 # sorryAx (issue #352, run 49165763753), M1 (Bound with d ^ 18) was refused with statement_mismatch on
 # BigOSpeedrun.ContingencyTables.Bound (issue #353, run 49168980745), and M2 (idealU d := 5 * d ^ 3 + 0) was refused with
-# statement_mismatch on Math115.IdealOracleScales.idealU (issue #354, run 49173304672).
+# statement_mismatch on Math115.IdealOracleScales.idealU (issue #354, run 49173304672). Since verifier #371 the statement takes
+# the exponent p (ct_bound); the fixture branches have one more commit each (smoke.CT_COMMIT and the mutations).
 # 'grh-measure' is not a race: it is the closed, test-only key of the GRH measuring run (Lead, 2026-12-14, verifier
 # #327). It measures what the Generalized Riemann Hypothesis proof (leanprover-community/riemann-hypothesis
 # 2d39be8e, Apache-2.0) costs in our own jobs, because a deterministic-factoring submission imports it. Being in
@@ -474,6 +506,11 @@ theorem Race.bound :
   sorry
 '''
         return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
+    if submission['problem'] == CT:
+        p, a = ct_bound(submission['bound'])
+        n, d = a.as_integer_ratio()
+        target = f'theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound {p} (({n} : ℚ) / {d}) := by\n  sorry\n'
+        return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
     n, d = Fraction(submission['bound']).as_integer_ratio()
     if submission['problem'] == 'dft':
         target = f'''open OAI.PowerSaving Filter Asymptotics
@@ -501,8 +538,6 @@ theorem Race.bound : ∃ order solve W, DFTProgram order solve W ∧
         target = f'theorem Race.bound : BigOSpeedrun.VanDerWaerden.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
     elif submission['problem'] == 'critical-line-zeros':
         target = f'theorem Race.bound : BigOSpeedrun.CriticalLineZeros.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
-    elif submission['problem'] == 'contingency-tables':
-        target = f'theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
     elif submission['problem'] == '3sat':
         target = f'theorem Race.bound : BigOSpeedrun.ThreeSat.SolvedInTime (({n} : ℚ) / {d}) := by\n  sorry\n'
     else:
@@ -706,6 +741,14 @@ def range_end(problem):
     return Fraction(json.loads((ROOT / 'profiles/direct.json').read_text())[problem]['maximum'])
 
 
+def ct_claim(text):
+    """(p, A) of a contingency-tables claim value, or None: a direct claim's value is its bound text (ct_bound)."""
+    try:
+        return ct_bound(text)
+    except ValueError:
+        return None
+
+
 def other_record(problem, issue_url):
     """The gate of an Other bounds row: its best Lean Verified claim (hand-listed, prove2.me or a direct
     submission), else the end of the profile range. A lower bound is better on these rows, a higher one on the
@@ -719,7 +762,10 @@ def other_record(problem, issue_url):
     for extra in [direct, prove2me]:
         if files[extra] is not None:
             claims += json.loads(files[extra]).get('boards', {}).get('other-' + problem, {}).get('claims', [])
-    verified = [(exact_value(c.get('value'), bound_digits(problem)), c.get('handle')) for c in claims
+    # A contingency-tables claim is a key (p, A) (ct_claim); a hand-listed claim in LaTeX (80{,}000d^{17}) stays unread,
+    # as every claim that exact_value cannot read.
+    value = ct_claim if problem == CT else lambda text: exact_value(text, bound_digits(problem))
+    verified = [(value(c.get('value')), c.get('handle')) for c in claims
                 if c.get('evidence') == 'lean-verified' and c.get('url') != issue_url]
     verified = [(v, h) for v, h in verified if v is not None]
     if verified:
@@ -727,9 +773,13 @@ def other_record(problem, issue_url):
         leaders, any_lean = sorted(str(h) for v, h in verified if v == best), True
     else:
         # No Lean Verified claim: every bound in the profile's range runs (Nil ruling 2026-11-02).
-        best, leaders, any_lean = range_end(problem), ['profile-range'], False
+        best = (CT_DEGREE, range_end(problem)) if problem == CT else range_end(problem)
+        leaders, any_lean = ['profile-range'], False
+    # The record of a contingency-tables board names the exponent of its best claim ('degree') next to A ('score').
+    extra = {'degree': str(best[0])} if problem == CT else {}
+    best = best[1] if problem == CT else best
     raw = b''.join(files[p] or b'' for p in [rows, direct, prove2me])
-    return {'schema_version': 1, 'score': str(best), 'score_relation': 'attained', 'leader_ids': leaders,
+    return {'schema_version': 1, 'score': str(best), **extra, 'score_relation': 'attained', 'leader_ids': leaders,
             'any_lean_verified_at_bound': any_lean, 'problem_id': MODEL_IDS[problem], 'site_commit': sha,
             'data_sha256': hashlib.sha256(raw).hexdigest(),
             'checked_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')}
@@ -825,6 +875,15 @@ def sssp_qualifies(candidate, record):
 def qualifies_for_run(submission, record):
     if submission['problem'] == SSSP:
         return sssp_qualifies(parse_sssp(submission['bound']), record)
+    if submission['problem'] == CT:
+        # Lexicographic (p, A): a smaller exponent first, then a smaller constant (ct_bound). A record without its
+        # exponent (other_record always writes 'degree') cannot be compared: an error, never a run.
+        if not re.fullmatch(r'0|[1-9][0-9]?', str(record.get('degree'))):
+            raise ValueError('Current record has no exponent')
+        candidate, current = ct_bound(submission['bound']), (int(record['degree']), Fraction(record['score']))
+        if candidate == current:
+            return record.get('any_lean_verified_at_bound') is False
+        return candidate < current
     rate = dft_rate(submission)
     if rate is not None:
         candidate = (RATE_SCORE, open_rank('dft'), (1, -rate_rounded(rate)))

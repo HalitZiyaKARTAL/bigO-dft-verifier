@@ -561,6 +561,16 @@ sha256 `81cf74bc` in all four):
 - M2 (issue #354, run 49173304672) ended `not_verified` (`lean_not_passed`), as designed: Lean and nanoda both reported
   `statement_mismatch` on `Math115.IdealOracleScales.idealU`, after a complete build and a passing axiom audit.
 
+The exponent `p` (verifier #371, Lead 2026-12-14): the statement is now `Bound (p : ℕ) (A : ℚ)` with `d ^ p`, and the
+form takes `A*d^p` or a bare `A` for `p = 17` (`submissions.ct_bound`). The gate compares `(p, A)`
+lexicographically, a smaller `p` first (`qualifies_for_run`); the record of the board names the exponent of its best
+claim (`degree`, `other_record`); the range ends at `80000 d^17`. `Validation.lean` adds `bound_mono_exp` (a larger
+exponent is a weaker claim) and states `not_bound_zero` for every `p` and `bound_17_80000_iff`; all four controls use
+only `propext`, `Classical.choice` and `Quot.sound` (desktop build 2026-12-14). Each fixture branch has one more
+commit with the new statement copy and `Race.bound : Bound 17 ((20400 : ℚ) / 1)`: `main` `068d620`, `control-sorry`
+`5256dca`, `m2-idealU` `5c204a7`, and `m1-bound18` `f5b3c37`, where the copy's `Bound` says `d ^ (p + 1)` (so `Bound 17`
+means `d ^ 18` there). The four runs are the same as above, with the same expected results.
+
 ### Van der Waerden runs (maintainers only)
 
 The van der Waerden route (verifier #259) opened on 2026-12-08 after these runs passed. The author's package is in the

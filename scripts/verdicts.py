@@ -82,8 +82,12 @@ def compile_error_comment(receipt):
         if lean.get('mismatch') == 'definition':
             return (f"\n\nA definition that the theorem statement uses does not match the challenge: `{name}`. Copy the"
                     ' statement file of the challenge byte for byte, and do not change its definitions.')
+        # Contingency tables (verifier #371): the target names the exponent too (Bound p A; a bare A means p = 17).
+        exponent = (' For contingency-tables, the theorem is `Bound p A` with the exponent of this submission (17 when the'
+                    ' bound is a bare A).') if (receipt.get('profile') or {}).get('challenge_file', '').endswith(
+                        'other-contingency-tables/Statement.lean') else ''
         return (f"\n\nThe proof's theorem statement does not match the challenge: `{name}`. The statements are compared as"
-                ' written, so write the bound in the theorem as the same reduced fraction as in this submission.')
+                ' written, so write the bound in the theorem as the same reduced fraction as in this submission.' + exponent)
     if lean.get('status') != 'rejected' or lean.get('reason') != 'lean_compile_error':
         return ''
     # A diagnostic is untrusted text: one bounded line in a code span, so GitHub renders no mention, link or markup in it.

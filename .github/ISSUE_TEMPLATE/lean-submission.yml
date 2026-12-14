@@ -30,6 +30,6 @@ body:
     id: bound
     attributes:
       label: Bound
-      placeholder: Reduced exact rational, such as 1999/1000 (directed-sssp: D ; T, such as n log^3/4 ; n log^11/12) (dft rate: sqrtloglog:C, such as sqrtloglog:168/25)
+      placeholder: Reduced exact rational, such as 1999/1000 (directed-sssp: D ; T, such as n log^3/4 ; n log^11/12) (dft rate: sqrtloglog:C, such as sqrtloglog:168/25) (contingency-tables: A*d^p, such as 150000*d^5; A alone means p = 17)
     validations:
       required: true

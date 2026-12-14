@@ -655,14 +655,14 @@ class ContingencyTablesSmokeTests(SubsetSumSmokeTests):
 
     def test_fixture(self):
         self.assertEqual({tag:(p,b,r,c[:7]) for tag,(p,b,r,c) in self.TAGS.items()},
-                         {'contingency-tables-5aa1727-v1':('contingency-tables','20400',self.REPO,'5aa1727'),
-                          'contingency-tables-control-44a0949-v1':('contingency-tables','20400',self.REPO,'44a0949'),
-                          'contingency-tables-m1-bound18-20629e6-v1':('contingency-tables','20400',self.REPO,'20629e6'),
-                          'contingency-tables-m2-idealu-86b014d-v1':('contingency-tables','20400',self.REPO,'86b014d')})
-        self.assertEqual(smoke.CT_FIXTURE[3],'5aa172788d72a13cc620a81b24e078e63c6bfe91')
+                         {'contingency-tables-068d620-v1':('contingency-tables','20400',self.REPO,'068d620'),
+                          'contingency-tables-control-5256dca-v1':('contingency-tables','20400',self.REPO,'5256dca'),
+                          'contingency-tables-m1-bound18-f5b3c37-v1':('contingency-tables','20400',self.REPO,'f5b3c37'),
+                          'contingency-tables-m2-idealu-5c204a7-v1':('contingency-tables','20400',self.REPO,'5c204a7')})
+        self.assertEqual(smoke.CT_FIXTURE[3],'068d620209112f0e3410e185293aa2c25cc7267f')
         self.assertEqual((smoke.CT_CONTROL,smoke.CT_M1_COMMIT,smoke.CT_M2_COMMIT),
-                         ('44a094991664e383eb590d30bd00979e9709f0b6','20629e685ade995c9d4fff43f5baf5e295fa8c94',
-                          '86b014d492d18bf483db2fd719d69d4dbc68676c'))
+                         ('5256dcaa327fb4ca56205868b971816a6499a258','f5b3c3703cd99388ff4021afc5aeac73333206c4',
+                          '5c204a7c6cd221044b7d847490410403bbe563e6'))
         self.assertTrue(set(self.TAGS.items())<=set(smoke.SILENT.items()))
         self.assertNotIn('contingency-tables',s.CLOSED)
 
@@ -681,7 +681,8 @@ class ContingencyTablesSmokeTests(SubsetSumSmokeTests):
         # constant is not a fixture.
         for item in [self.issue(labels=()),self.issue(bound='20399'),self.issue(commit='b'*40),self.issue(bound='0'),
                      self.issue(bound='80001'),self.issue(bound='40800/2'),
-                     self.issue(tag='contingency-tables-m2-idealu-86b014d-v1',bound='20401')]:
+                     self.issue(tag='contingency-tables-m2-idealu-5c204a7-v1',bound='20401'),
+                     self.issue(bound='20400*d^17')]:
             with self.subTest(body=item['body'][:200],labels=item['labels']),self.assertRaises(ValueError):
                 self.dispatch(item)
         with self.assertRaises(ValueError):

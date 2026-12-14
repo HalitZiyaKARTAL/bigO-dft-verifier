@@ -1,13 +1,16 @@
 import Statement
 
-/-! Controls for the contingency-tables statement (Big O Speedrun, verifier #321). Not trusted: they show that
-`Bound` means what the board says.
-1. `bound_mono`: a larger constant is a weaker claim.
-2. `bound_80000_iff`: `Bound 80000` is EcoDataLab's theorem
+/-! Controls for the contingency-tables statement (Big O Speedrun, verifier #321; the exponent `p` since verifier #371).
+Not trusted: they show that `Bound` means what the board says.
+1. `bound_mono`: a larger constant is a weaker claim, at the same exponent.
+2. `bound_17_80000_iff`: `Bound 17 80000` is EcoDataLab's theorem
    `Math115.IdealRepairRefinement.feasibleChain_poincare_d17_refined` (d851f005), its type written out over the
    statement's constants (at universe 0), term for term (80000 = 128 * 5^4).
 3. `not_bound_zero`: the statement is not vacuous: on a 2-by-2 instance with all margins 1 the chain has two states,
-   and an observable with two values has positive variance, so `Bound 0` fails. -/
+   and an observable with two values has positive variance, so `Bound p 0` fails for every `p`.
+4. `bound_mono_exp`: a larger exponent is a weaker claim, at the same constant (`d >= 10 >= 1`; a constant `A <= 0`
+   gives no true `Bound p A`). So the board's order (a smaller `p` first, then a smaller `A`) ranks a stronger claim
+   first. -/
 
 namespace BigOSpeedrun.ContingencyTables.Validation
 
@@ -83,13 +86,13 @@ theorem variance_pos {a b : X} (hab : a ≠ b) (f : X → ℝ) (hf : f a ≠ f b
 
 end Chain
 
-theorem bound_mono {A B : ℚ} (hAB : A ≤ B) (h : Bound A) : Bound B := by
+theorem bound_mono {p : ℕ} {A B : ℚ} (hAB : A ≤ B) (h : Bound p A) : Bound p B := by
   intro I J _ _ _ _ r c htotal H
   refine (h r c htotal H).trans ?_
   apply mul_le_mul_of_nonneg_right _ (energy_nonneg' _ H)
   exact mul_le_mul_of_nonneg_right (by exact_mod_cast hAB) (by positivity)
 
-theorem bound_80000_iff : Bound 80000 ↔
+theorem bound_17_80000_iff : Bound 17 80000 ↔
     ∀ {I J : Type} [Fintype I] [Fintype J] [LinearOrder I] [LinearOrder J]
       (r : I → ℕ) (c : J → ℕ) (htotal : ∑ i, r i = ∑ j, c j) (H : IdealStates r c → ℝ),
       (feasibleChain r c htotal).variance H ≤
@@ -159,9 +162,9 @@ theorem stateOfTable_val {I J : Type} [Fintype I] [Fintype J] [LinearOrder I] [L
   have hs : firstPaperSmall r c U a.val.1 a.val.2 = true := a.property
   simp [stateOfTable, choiceProfile, paddedTable, hs]
 
-/-- `Bound 0` fails: on `Fin 2 × Fin 2` with all margins 1 the two permutation tables give two states, and the indicator
-of one of them has positive variance, while `Bound 0` would bound it by `0`. -/
-theorem not_bound_zero : ¬ Bound 0 := by
+/-- `Bound p 0` fails: on `Fin 2 × Fin 2` with all margins 1 the two permutation tables give two states, and the
+indicator of one of them has positive variance, while `Bound p 0` would bound it by `0`. -/
+theorem not_bound_zero (p : ℕ) : ¬ Bound p 0 := by
   intro h
   let r : Fin 2 → ℕ := fun _ => 1
   have htotal : ∑ i, r i = ∑ j, r j := rfl
@@ -186,9 +189,21 @@ theorem not_bound_zero : ¬ Bound 0 := by
   simp only [Rat.cast_zero, zero_mul] at hb
   linarith
 
+theorem bound_mono_exp {p q : ℕ} {A : ℚ} (hpq : p ≤ q) (h : Bound p A) : Bound q A := by
+  rcases le_or_gt A 0 with hA | hA
+  · exact (not_bound_zero p (bound_mono hA h)).elim
+  intro I J _ _ _ _ r c htotal H
+  refine (h r c htotal H).trans ?_
+  apply mul_le_mul_of_nonneg_right _ (energy_nonneg' _ H)
+  have hd : (1 : ℝ) ≤ (dimensionAllowance (I := I) (J := J) : ℝ) := by
+    have : 1 ≤ dimensionAllowance (I := I) (J := J) := by unfold dimensionAllowance; omega
+    exact_mod_cast this
+  exact mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hd hpq) (by exact_mod_cast hA.le)
+
 
 end BigOSpeedrun.ContingencyTables.Validation
 
 #print axioms BigOSpeedrun.ContingencyTables.Validation.bound_mono
-#print axioms BigOSpeedrun.ContingencyTables.Validation.bound_80000_iff
+#print axioms BigOSpeedrun.ContingencyTables.Validation.bound_17_80000_iff
 #print axioms BigOSpeedrun.ContingencyTables.Validation.not_bound_zero
+#print axioms BigOSpeedrun.ContingencyTables.Validation.bound_mono_exp

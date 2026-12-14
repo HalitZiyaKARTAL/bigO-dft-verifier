@@ -53,9 +53,10 @@ a larger c is better, 0 is refused, and only the issue route takes it. For the v
 row), it is the coefficient c in W_r(k) > k^(c k ⌊log₂ r⌋) for all k ≥ K and all r ≥ 2 with one K; a larger c is better,
 0 is refused, and only the issue route takes it. For simple zeta zeros on the critical line (an Other bounds row), it is
 the proportion c in liminf N₀ˢ(T) / N(T) ≥ c of the zeros of ζ that are simple and on the critical line; a larger c is
-better, and only the issue route takes it. For contingency-table sampling (an Other bounds row), it is the constant A in
-the inverse spectral gap bound A d^17 of EcoDataLab's feasible ideal chain; a smaller A is better, 0 is refused, and only
-the issue route takes it. The ranges are 0 ≤ s ≤ 1,
+better, and only the issue route takes it. For contingency-table sampling (an Other bounds row), it is the inverse
+spectral gap bound A d^p of EcoDataLab's feasible ideal chain, written `A*d^p` (such as `150000*d^5`), or `A` alone
+for p = 17; a smaller p is better, then a smaller A, 0 is refused, p is a whole number from 0 to 17, A d^p is at most
+80000 d^17, and only the issue route takes it. The ranges are 0 ≤ s ≤ 1,
 0 ≤ r ≤ 2 for 3SUM, 0 ≤ r ≤ 3 for APSP, 0 ≤ α ≤ 1 for Subset Sum, 0 ≤ α ≤ 100 for 3-SAT, 0 ≤ C ≤ 8 for
 average sensitivity, 0 ≤ μ ≤ 100000000 for Catalan, 0 ≤ n ≤ 100 for Snaky,
 0 < η ≤ 5/6 for Heilbronn, 0 ≤ B ≤ 100000 for prime gaps, 0 ≤ v ≤ 100 for the unit-distance final grid, 0 < c ≤ 1 for the matroid prophet, 0 < c ≤ 1000 for the van der Waerden numbers,

@@ -332,7 +332,7 @@
   },
   "contingency-tables": {
     "challenge_file": "challenges/other-contingency-tables/Statement.lean",
-    "challenge_sha256": "bf346962bf677c8ec16a78c68966c3efbc1a12e97a903852349f9084b5f39b4e",
+    "challenge_sha256": "c32cad0f8eec4be922b9d3ad0e96d1c319797226d9e57052369c918e3b78ecb8",
     "lean_toolchain": "leanprover/lean4:v4.34.1",
     "manifest_file": "profiles/lake-manifest.json",
     "tools_file": "profiles/tools.json",

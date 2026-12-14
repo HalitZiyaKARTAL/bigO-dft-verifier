@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import sys
 import unittest
+import unittest.mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import submissions as s
@@ -27,11 +28,11 @@ DIRECT = json.loads((v.ROOT / 'profiles/direct.json').read_text())['contingency-
 PROVENANCE = json.loads((FOLDER / 'provenance.json').read_text())
 OAI = ('openai/math', 'fd4aeeb2')
 ECO = ('EcoDataLab', 'd851f005')
-BOUND = ('def Bound (A : ℚ) : Prop :=\n'
+BOUND = ('def Bound (p : ℕ) (A : ℚ) : Prop :=\n'
          '  ∀ {I J : Type} [Fintype I] [Fintype J] [LinearOrder I] [LinearOrder J]\n'
          '    (r : I → ℕ) (c : J → ℕ) (htotal : ∑ i, r i = ∑ j, c j) (H : IdealStates r c → ℝ),\n'
          '    (feasibleChain r c htotal).variance H ≤\n'
-         '      ((A : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ) ^ 17) * (feasibleChain r c htotal).energy H\n')
+         '      ((A : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ) ^ p) * (feasibleChain r c htotal).energy H\n')
 
 
 class StatementTests(unittest.TestCase):
@@ -65,10 +66,12 @@ class StatementTests(unittest.TestCase):
         validation = (FOLDER / 'Validation.lean').read_text()
         self.assertTrue(validation.startswith('import Statement\n'))
         self.assertNotIn('sorry', validation)
-        self.assertIn('theorem bound_80000_iff : Bound 80000 ↔', validation)
+        self.assertIn('theorem bound_mono {p : ℕ} {A B : ℚ} (hAB : A ≤ B) (h : Bound p A) : Bound p B', validation)
+        self.assertIn('theorem bound_17_80000_iff : Bound 17 80000 ↔', validation)
         self.assertIn('((128 * 5^4 : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ)^17) *', validation)
-        self.assertIn('theorem not_bound_zero : ¬ Bound 0', validation)
-        for name in ['bound_mono', 'bound_80000_iff', 'not_bound_zero']:
+        self.assertIn('theorem not_bound_zero (p : ℕ) : ¬ Bound p 0', validation)
+        self.assertIn('theorem bound_mono_exp {p q : ℕ} {A : ℚ} (hpq : p ≤ q) (h : Bound p A) : Bound q A', validation)
+        for name in ['bound_mono', 'bound_17_80000_iff', 'not_bound_zero', 'bound_mono_exp']:
             self.assertIn(f'#print axioms BigOSpeedrun.ContingencyTables.Validation.{name}', validation)
 
     def test_the_direct_profile_pins_that_statement(self):
@@ -88,12 +91,19 @@ class RouteTests(unittest.TestCase):
         sub = s.parse_body(body())
         source = s.challenge_source(sub)
         self.assertTrue(source.startswith((FOLDER / 'Statement.lean').read_text()))
+        # A bare A keeps its #321 meaning, p = 17 (verifier #371).
         self.assertTrue(source.endswith(
-            'theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound ((20400 : ℚ) / 1) := by\n  sorry\n'))
-        # A smaller constant is better; with no Lean Verified row every A in (0, 80000] runs.
+            'theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound 17 ((20400 : ℚ) / 1) := by\n  sorry\n'))
+        for bound, target in [('150000*d^5', 'Bound 5 ((150000 : ℚ) / 1)'), ('7/2*d^0', 'Bound 0 ((7 : ℚ) / 2)'),
+                              ('20400*d^17', 'Bound 17 ((20400 : ℚ) / 1)')]:
+            with self.subTest(bound=bound):
+                self.assertTrue(s.challenge_source(s.parse_body(body(bound))).endswith(
+                    f'theorem Race.bound : BigOSpeedrun.ContingencyTables.{target} := by\n  sorry\n'))
+        # A smaller p is better, then a smaller A; with no Lean Verified row every (p, A) up to 80000 d^17 runs.
         self.assertNotIn('contingency-tables', s.HIGHER)
         self.assertIn('contingency-tables', s.OTHER)
         self.assertEqual(s.range_end('contingency-tables'), Fraction(80000))
+        self.assertEqual(s.CT_DEGREE, 17)
         self.assertEqual(s.MODEL_IDS['contingency-tables'], 'other/contingency-tables')
         self.assertEqual(s.BOARDS['contingency-tables'], ('Contingency-table sampling', 'other/contingency-tables'))
 
@@ -101,14 +111,60 @@ class RouteTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'must be positive'):
             s.parse_body(body('0'))
         self.assertIn('not_bound_zero', s.ZERO_NOTE['contingency-tables'])
-        for bad in ['-1', '0.5', '1/0', '20400 / 1']:
-            with self.assertRaisesRegex(ValueError, 'bound must be an integer or a fraction'):
+        for bad in ['-1', '0.5', '1/0', '20400 / 1', '40800/2', '0*d^5', '020', '5*d^05', '5*d^-1', '5*d^p', '5 * d^5',
+                    '5*d^5.0', '5d^5', 'd^5', '4/2*d^3', '1.5*d^3', '5*d^100']:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'bound must be A or A\\*d\\^p'):
                 s.parse_body(body(bad))
-        with self.assertRaisesRegex(ValueError, 'reduced exact rational'):
-            s.parse_body(body('40800/2'))
-        with self.assertRaisesRegex(ValueError, 'outside the problem range'):
-            s.parse_body(body('80001'))
-        self.assertEqual(s.parse_body(body('80000'))['bound'], '80000')
+        for bad in ['80001', '80001*d^17', '1*d^18']:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'outside the problem range'):
+                s.parse_body(body(bad))
+        for good in ['80000', '80000*d^17', '1*d^0', '99999999*d^16', '3/7*d^9']:
+            self.assertEqual(s.parse_body(body(good))['bound'], good)
+
+    def test_the_gate_is_lexicographic_in_p_then_a(self):
+        record = lambda degree, score, lean=True: {'degree': str(degree), 'score': str(score), 'score_relation': 'attained',
+                                                   'any_lean_verified_at_bound': lean}
+        run = lambda bound, rec: s.qualifies_for_run(s.parse_body(body(bound)), rec)
+        self.assertTrue(run('150000*d^5', record(17, 20400)))      # a smaller p wins whatever A
+        self.assertFalse(run('1*d^17', record(5, 150000)))         # a larger p loses whatever A
+        self.assertTrue(run('20399', record(17, 20400)))           # same p: a smaller A wins
+        self.assertFalse(run('20401', record(17, 20400)))
+        self.assertFalse(run('20400*d^17', record(17, 20400)))      # a tie with a Lean Verified leader
+        self.assertTrue(run('80000', record(17, 80000, lean=False)))  # a tie with the profile range end runs
+        with self.assertRaisesRegex(ValueError, 'no exponent'):     # a record without its exponent stops the run
+            s.qualifies_for_run(s.parse_body(body('20400')), {'score': '80000', 'score_relation': 'attained',
+                                                              'any_lean_verified_at_bound': False})
+
+    def test_the_record_reads_direct_claims_as_p_and_a(self):
+        families = {'families': [{'slug': 'contingency-tables', 'direction': 'lower', 'claims': [
+            {'handle': 'EcoDataLab', 'value': '80{,}000d^{17}', 'evidence': 'lean-verified'}]}]}
+        direct = {'boards': {'other-contingency-tables': {'claims': [
+            {'handle': 'direct-issue-1', 'value': '20400', 'evidence': 'lean-verified', 'url': 'u1'},
+            {'handle': 'direct-issue-2', 'value': '900000*d^9', 'evidence': 'lean-verified', 'url': 'u2'},
+            {'handle': 'direct-issue-3', 'value': '1*d^3', 'evidence': 'claimed', 'url': 'u3'}]}}}
+        files = {'src/lib/other-bounds.json': json.dumps(families).encode(), 'data/direct-other.json': json.dumps(direct).encode(),
+                 'data/prove2me.json': None}
+        with unittest.mock.patch.object(s, 'site_files', return_value=('f' * 40, files)):
+            record = s.other_record('contingency-tables', 'u-new')
+            self.assertEqual((record['degree'], record['score'], record['leader_ids'], record['any_lean_verified_at_bound']),
+                             ('9', '900000', ['direct-issue-2'], True))
+            # Without its own row (the issue being judged), the best is the bare 20400 = 20400 d^17.
+            record = s.other_record('contingency-tables', 'u2')
+            self.assertEqual((record['degree'], record['score'], record['leader_ids']), ('17', '20400', ['direct-issue-1']))
+            # No Lean Verified claim: the range end 80000 d^17.
+            direct['boards']['other-contingency-tables']['claims'] = []
+            files['data/direct-other.json'] = json.dumps(direct).encode()
+            record = s.other_record('contingency-tables', 'u-new')
+            self.assertEqual((record['degree'], record['score'], record['leader_ids'], record['any_lean_verified_at_bound']),
+                             ('17', '80000', ['profile-range'], False))
+
+    def test_a_statement_mismatch_names_the_exponent(self):
+        import verdicts
+        receipt = {'kernels': {'lean': {'status': 'rejected', 'reason': 'statement_mismatch', 'theorem': 'Race.bound'}},
+                   'profile': {'challenge_file': DIRECT['challenge_file']}}
+        self.assertIn('`Bound p A` with the exponent of this submission', verdicts.compile_error_comment(receipt))
+        receipt['profile'] = {'challenge_file': 'challenges/other-catalan/Statement.lean'}
+        self.assertNotIn('exponent', verdicts.compile_error_comment(receipt))
 
     def test_the_route_is_open_after_its_smoke(self):
         self.assertNotIn('contingency-tables', s.CLOSED)

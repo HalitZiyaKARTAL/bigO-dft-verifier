@@ -385,7 +385,7 @@
     }
   ],
   "local_path": "Statement.lean",
-  "local_sha256": "bf346962bf677c8ec16a78c68966c3efbc1a12e97a903852349f9084b5f39b4e",
+  "local_sha256": "c32cad0f8eec4be922b9d3ad0e96d1c319797226d9e57052369c918e3b78ecb8",
   "local_git_blob": "96eba03ca33b1404e369621fba8f35ac5f4e2685",
   "local_change": "53 blocks, one per upstream file in import order, each in its own section: every line of the declarations of the definition closure of EcoDataLab's feasibleChain, IdealStates, dimensionAllowance and FiniteChain.variance/energy (the definitions and every lemma they use, with proofs), byte for byte, with their scope lines. 19 open lines lost namespaces that hold no copied constant, and 3 such open lines are dropped (Lean rejects an open of an unknown namespace). Two theorems lose the word `private` (Model.lean:84 sum_decrease_one, MetropolisChain.lean:30 accept_mass): Comparator matches constants by name, and a private name carries its module, so a copy could never match. Then the new namespace BigOSpeedrun.ContingencyTables with one definition, Bound (A : Q).",
   "authors": "OpenAI (the openai/math definitions); EcoDataLab contributors (the Math115 definitions, with OpenAI Codex assistance per their NOTICE); Big O Speedrun (the parameterization, with assistance from Claude (Anthropic))",

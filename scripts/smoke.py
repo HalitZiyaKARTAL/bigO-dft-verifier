@@ -215,18 +215,22 @@ CLZ_MUTATIONS = {
 # builds) must end with statement_mismatch on BigOSpeedrun.ContingencyTables.Bound; M2 (branch m2-idealU, 86b014d: the
 # copy says idealU d := 5 * d ^ 3 + 0, and the proof still builds) must end with statement_mismatch on
 # Math115.IdealOracleScales.idealU. A constant of 0 is refused by the form before any run (submissions.ZERO_REFUSED).
+# Since verifier #371 (2026-12-14) the statement is Bound p A, and the bare form bound 20400 means p = 17. Each branch has
+# one more commit with the new statement copy and Race.bound : Bound 17 ((20400 : ℚ) / 1): main 068d620, control-sorry
+# 5256dca, m2-idealU 5c204a7 (the copy's idealU ends in + 0). On m1-bound18 (f5b3c37) the copy's Bound says d ^ (p + 1),
+# so Bound 17 means d ^ 18 there; it must still end with statement_mismatch on BigOSpeedrun.ContingencyTables.Bound.
 CT_REPO = 'https://github.com/bigospeedrun/verifier-smoke-contingency-tables'
-CT_COMMIT = '5aa172788d72a13cc620a81b24e078e63c6bfe91'
-CT_CONTROL = '44a094991664e383eb590d30bd00979e9709f0b6'
-CT_M1_COMMIT = '20629e685ade995c9d4fff43f5baf5e295fa8c94'
-CT_M2_COMMIT = '86b014d492d18bf483db2fd719d69d4dbc68676c'
+CT_COMMIT = '068d620209112f0e3410e185293aa2c25cc7267f'
+CT_CONTROL = '5256dcaa327fb4ca56205868b971816a6499a258'
+CT_M1_COMMIT = 'f5b3c3703cd99388ff4021afc5aeac73333206c4'
+CT_M2_COMMIT = '5c204a7c6cd221044b7d847490410403bbe563e6'
 CT_BOUND = '20400'
 CT_FIXTURE = ('contingency-tables', CT_BOUND, CT_REPO, CT_COMMIT)
-CT_TAG = 'contingency-tables-5aa1727-v1'
+CT_TAG = 'contingency-tables-068d620-v1'
 CT_MUTATIONS = {
-    'contingency-tables-control-44a0949-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_CONTROL),
-    'contingency-tables-m1-bound18-20629e6-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M1_COMMIT),
-    'contingency-tables-m2-idealu-86b014d-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M2_COMMIT),
+    'contingency-tables-control-5256dca-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_CONTROL),
+    'contingency-tables-m1-bound18-f5b3c37-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M1_COMMIT),
+    'contingency-tables-m2-idealu-5c204a7-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M2_COMMIT),
 }
 # The GRH measuring run (Lead, 2026-12-14, verifier #327): leanprover-community/riemann-hypothesis at 2d39be8e
 # (Apache-2.0, Lean v4.35.0, 803 files, about 477k lines; the proof is Levent Alpoge's, with Claude), checked as its own

@@ -3,32 +3,37 @@
 Board: https://bigospeedrun.com/other/contingency-tables
 
 `Statement.lean` is the trusted statement of the `contingency-tables` profile. It is not a proof of a
-bound. For a reduced fraction `p / q` of whole numbers, the race target is:
+bound. For a whole number `e` and a reduced fraction `a / b` of whole numbers, the race target is:
 
 ```lean
-theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound ((p : ℚ) / q) := by
+theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound e ((a : ℚ) / b) := by
   -- proof supplied by a contributor
 ```
 
-A smaller `p / q` is better. The verifier supplies the statement and puts the submitted constant in
-place of `p / q`. The contributor does not choose the board or the definitions.
+The form takes the bound as `A*d^e` (such as `150000*d^5`), or as `A` alone for `e = 17` (the meaning it had before
+verifier #371). A smaller exponent is better, then a smaller constant. The verifier supplies the statement and puts
+the submitted exponent and constant in place of `e` and `a / b`. The contributor does not choose the board or the
+definitions.
 
-## What `Bound A` says
+## What `Bound p A` says
 
 ```lean
-def Bound (A : ℚ) : Prop :=
+def Bound (p : ℕ) (A : ℚ) : Prop :=
   ∀ {I J : Type} [Fintype I] [Fintype J] [LinearOrder I] [LinearOrder J]
     (r : I → ℕ) (c : J → ℕ) (htotal : ∑ i, r i = ∑ j, c j) (H : IdealStates r c → ℝ),
     (feasibleChain r c htotal).variance H ≤
-      ((A : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ) ^ 17) * (feasibleChain r c htotal).energy H
+      ((A : ℝ) * (dimensionAllowance (I := I) (J := J) : ℝ) ^ p) * (feasibleChain r c htotal).energy H
 ```
 
 For all finite, linearly ordered row and column index types, all natural row margins `r` and column margins `c`
 with equal totals, and every real function `H` on the states of the chain, the variance of `H` is at most
-`A d^17` times its energy (its Dirichlet form). So the inverse spectral gap of the chain is at most `A d^17`,
-with `d = dimensionAllowance = 10 + (m+1)(n+1)` for `m` rows and `n` columns. The exponent `17` is fixed; the
-board records `A`, and a smaller `A` is better. `Bound` is monotone: a proof at `A` gives every larger
-constant (`bound_mono` in `Validation.lean`).
+`A d^p` times its energy (its Dirichlet form). So the inverse spectral gap of the chain is at most `A d^p`,
+with `d = dimensionAllowance = 10 + (m+1)(n+1)` for `m` rows and `n` columns. The board ranks a smaller `p` first,
+then a smaller `A` (verifier #371; until then the exponent was fixed at 17). `Bound` is monotone in both: a proof at
+`(p, A)` gives every larger constant at `p` (`bound_mono`) and every larger exponent at `A`
+(`bound_mono_exp`, which uses `d ≥ 10`), both in `Validation.lean`. A smaller exponent ranks first whatever its
+constant: that is the board's rule for the growth in `d`. For a small `d`, a large constant can still make `A d^p`
+the larger number.
 
 The chain is EcoDataLab's feasible ideal auxiliary chain `Math115.IdealOracleScales.feasibleChain`: their
 completion chain on the physical states at the scales `U = 5d^3` and `L = 3d`, built from OpenAI's #115 proof
@@ -37,12 +42,12 @@ challenge file states this chain: OpenAI's comparator challenge for #115 states 
 results, not the chain. So the trusted statement is EcoDataLab's chain, built from OpenAI's proof code, as Nil
 decided on 2026-12-12 (verifier #321).
 
-`A = 0` is false (`not_bound_zero` in `Validation.lean`: on two rows and two columns with all margins `1`
-the chain has two states, and the indicator of one has positive variance). The form refuses `A ≤ 0`
-(`submissions.ZERO_REFUSED`, and the digit grammar has no minus sign). The largest constant the form takes is
-`80000`, EcoDataLab's own Lean bound: `bound_80000_iff` in `Validation.lean` shows that `Bound 80000` is the type
-of their theorem `Math115.IdealRepairRefinement.feasibleChain_poincare_d17_refined` (`128 * 5^4 = 80000`), term
-for term.
+`A = 0` is false at every exponent (`not_bound_zero p` in `Validation.lean`: on two rows and two columns with all
+margins `1` the chain has two states, and the indicator of one has positive variance). The form refuses `A ≤ 0`
+(`submissions.ZERO_REFUSED`, and the digit grammar has no minus sign). The exponent is a whole number from `0` to
+`17`, and the weakest bound the form takes is `80000 d^17`, EcoDataLab's own Lean bound: `bound_17_80000_iff` in
+`Validation.lean` shows that `Bound 17 80000` is the type of their theorem
+`Math115.IdealRepairRefinement.feasibleChain_poincare_d17_refined` (`128 * 5^4 = 80000`), term for term.
 
 ## Source
 
