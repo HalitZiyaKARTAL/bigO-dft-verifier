@@ -1,0 +1,22 @@
+{
+  "source_repository": "https://github.com/IsaacRudich/SubexponentialDeterministicFactoring",
+  "source_commit": "c91cc3f4947caca8977e81a5d14244f73b5ae2b1",
+  "original_path": "Challenge.lean",
+  "local_path": "Statement.lean",
+  "prefix_recipe": "take the first 81 lines of Statement.lean and remove lines 6 and 7 (the two added imports)",
+  "prefix_git_blob": "6d9bf51d75a2b26e2031101b7c09063b4a987463",
+  "prefix_sha256": "c3adce9c7a04732442b615e69b3d33960ebc61dcacc5d281797c303d266ae12b",
+  "prefix_byte_identical": true,
+  "added_imports": [
+    "public import Mathlib.Analysis.SpecialFunctions.Pow.Real",
+    "public import Mathlib.Order.Filter.AtTopBot.Basic"
+  ],
+  "added_imports_reason": "the scored target states a real power and an eventual bound on the atTop filter; Lean takes imports only at the top of the file",
+  "appended_definition": "BigOSpeedrun.IntegerFactoring.Bound",
+  "sha256": "6c7f89e72bbf59f2454f591fd08cce6f7df1cece650381fc7514f1f3f549870a",
+  "source_author": "Isaac Rudich and Louis-Martin Rousseau",
+  "license": "Apache-2.0",
+  "license_git_blob": "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64",
+  "lean": "leanprover/lean4:v4.37.0-rc1",
+  "mathlib": "31ce06eaadf4a200c0e1407c5f10953cf606b8f8"
+}
