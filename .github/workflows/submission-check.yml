@@ -31,10 +31,12 @@ jobs:
       ISSUE_NUMBER: ${{ inputs.issue_number }}
       # prepare writes one solution target in a split run (verifier.chain_targets).
       BOS_SPLIT: ${{ inputs.split }}
+      BOS_BUILD_JOB: build
     outputs:
       proceed: ${{ steps.gate.outputs.proceed }}
       build_sha256: ${{ steps.pack.outputs.build_sha256 }}
       build_record_sha256: ${{ steps.pack.outputs.build_record_sha256 }}
+      next: ${{ steps.leg.outputs.next }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -73,8 +75,195 @@ jobs:
           path: build-artifact/
           if-no-files-found: error
           retention-days: 1
-  verify:
+      # Whether build2 continues this build (profile chain.max_build_jobs; task 3a0d2fb4). Never fails the job.
+      - id: leg
+        if: always()
+        run: python3 scripts/verifier.py build_leg
+  build2:
+    # Split profile, build job 2: continues the build of build when build reached its deadline (verifier.build_leg).
     needs: build
+    if: ${{ !cancelled() && needs.build.outputs.next == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: read
+    env:
+      BOS_REQUEST_PATH: request/request.json
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      BOS_SPLIT: 'true'
+      BOS_BUILD_JOB: build2
+    outputs:
+      build_sha256: ${{ steps.pack.outputs.build_sha256 }}
+      build_record_sha256: ${{ steps.pack.outputs.build_record_sha256 }}
+      next: ${{ steps.leg.outputs.next }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: direct-requests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: requests
+      - run: python3 scripts/submissions.py materialize
+      # The tests run without the job's BOS_SPLIT (see the build job).
+      - env:
+          BOS_SPLIT: ''
+        run: python3 -m unittest discover -s tests -v
+      - id: prepare
+        run: python3 scripts/verifier.py prepare
+      - timeout-minutes: 45
+        run: python3 scripts/verifier.py setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          path: build-artifact
+      - id: unpack
+        env:
+          BOS_BUILD_RESULT: ${{ needs.build.result }}
+          BOS_BUILD_SHA256: ${{ needs.build.outputs.build_sha256 }}
+          BOS_BUILD_RECORD_SHA256: ${{ needs.build.outputs.build_record_sha256 }}
+        run: python3 scripts/verifier.py unpack
+      - run: python3 scripts/verifier.py build
+      # Also after a failed build step: pack keeps what exists. Never upload the raw folder.
+      - id: pack
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+        run: python3 scripts/verifier.py pack
+      - if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build2
+          path: build-artifact/
+          if-no-files-found: error
+          retention-days: 1
+      - id: leg
+        if: always()
+        run: python3 scripts/verifier.py build_leg
+  build3:
+    # Split profile, build job 3: continues the build of build2 when build2 reached its deadline (verifier.build_leg).
+    needs: build2
+    if: ${{ !cancelled() && needs.build2.outputs.next == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: read
+    env:
+      BOS_REQUEST_PATH: request/request.json
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      BOS_SPLIT: 'true'
+      BOS_BUILD_JOB: build3
+    outputs:
+      build_sha256: ${{ steps.pack.outputs.build_sha256 }}
+      build_record_sha256: ${{ steps.pack.outputs.build_record_sha256 }}
+      next: ${{ steps.leg.outputs.next }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: direct-requests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: requests
+      - run: python3 scripts/submissions.py materialize
+      # The tests run without the job's BOS_SPLIT (see the build job).
+      - env:
+          BOS_SPLIT: ''
+        run: python3 -m unittest discover -s tests -v
+      - id: prepare
+        run: python3 scripts/verifier.py prepare
+      - timeout-minutes: 45
+        run: python3 scripts/verifier.py setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build2
+          path: build-artifact
+      - id: unpack
+        env:
+          BOS_BUILD_RESULT: ${{ needs.build2.result }}
+          BOS_BUILD_SHA256: ${{ needs.build2.outputs.build_sha256 }}
+          BOS_BUILD_RECORD_SHA256: ${{ needs.build2.outputs.build_record_sha256 }}
+        run: python3 scripts/verifier.py unpack
+      - run: python3 scripts/verifier.py build
+      # Also after a failed build step: pack keeps what exists. Never upload the raw folder.
+      - id: pack
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+        run: python3 scripts/verifier.py pack
+      - if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build3
+          path: build-artifact/
+          if-no-files-found: error
+          retention-days: 1
+      - id: leg
+        if: always()
+        run: python3 scripts/verifier.py build_leg
+  build4:
+    # Split profile, build job 4: continues the build of build3 when build3 reached its deadline (verifier.build_leg).
+    needs: build3
+    if: ${{ !cancelled() && needs.build3.outputs.next == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: read
+    env:
+      BOS_REQUEST_PATH: request/request.json
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      BOS_SPLIT: 'true'
+      BOS_BUILD_JOB: build4
+    outputs:
+      build_sha256: ${{ steps.pack.outputs.build_sha256 }}
+      build_record_sha256: ${{ steps.pack.outputs.build_record_sha256 }}
+      next: ${{ steps.leg.outputs.next }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: direct-requests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: requests
+      - run: python3 scripts/submissions.py materialize
+      # The tests run without the job's BOS_SPLIT (see the build job).
+      - env:
+          BOS_SPLIT: ''
+        run: python3 -m unittest discover -s tests -v
+      - id: prepare
+        run: python3 scripts/verifier.py prepare
+      - timeout-minutes: 45
+        run: python3 scripts/verifier.py setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build3
+          path: build-artifact
+      - id: unpack
+        env:
+          BOS_BUILD_RESULT: ${{ needs.build3.result }}
+          BOS_BUILD_SHA256: ${{ needs.build3.outputs.build_sha256 }}
+          BOS_BUILD_RECORD_SHA256: ${{ needs.build3.outputs.build_record_sha256 }}
+        run: python3 scripts/verifier.py unpack
+      - run: python3 scripts/verifier.py build
+      # Also after a failed build step: pack keeps what exists. Never upload the raw folder.
+      - id: pack
+        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
+        run: python3 scripts/verifier.py pack
+      - if: ${{ !cancelled() && steps.pack.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build4
+          path: build-artifact/
+          if-no-files-found: error
+          retention-days: 1
+      - id: leg
+        if: always()
+        run: python3 scripts/verifier.py build_leg
+  verify:
+    needs: [build, build2, build3, build4]
     # build is skipped when not split. A status function lets this job run then; unpack refuses a failed build.
     # A chain profile runs the chain jobs below instead.
     if: ${{ !cancelled() && inputs.route == 'issue' && !inputs.chain }}
@@ -114,16 +303,22 @@ jobs:
       - if: steps.gate.outputs.proceed == 'true'
         timeout-minutes: 45
         run: python3 scripts/verifier.py setup
+      # The last build job that ran with a pack (verifier.build_pick): build, or build2..build4 when the build continued.
+      - id: pick
+        if: inputs.split && steps.gate.outputs.proceed == 'true'
+        env:
+          BOS_BUILD_NEEDS: ${{ toJSON(needs) }}
+        run: python3 scripts/verifier.py build_pick
       - if: inputs.split && steps.gate.outputs.proceed == 'true'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}${{ steps.pick.outputs.suffix }}
           path: build-artifact
       - if: inputs.split && steps.gate.outputs.proceed == 'true'
         env:
-          BOS_BUILD_RESULT: ${{ needs.build.result }}
-          BOS_BUILD_SHA256: ${{ needs.build.outputs.build_sha256 }}
-          BOS_BUILD_RECORD_SHA256: ${{ needs.build.outputs.build_record_sha256 }}
+          BOS_BUILD_RESULT: ${{ steps.pick.outputs.result }}
+          BOS_BUILD_SHA256: ${{ steps.pick.outputs.build_sha256 }}
+          BOS_BUILD_RECORD_SHA256: ${{ steps.pick.outputs.build_record_sha256 }}
         run: python3 scripts/verifier.py unpack
       - if: steps.gate.outputs.proceed == 'true'
         run: python3 scripts/verifier.py verify_lean

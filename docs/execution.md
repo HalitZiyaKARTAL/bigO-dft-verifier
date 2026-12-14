@@ -189,7 +189,24 @@ Add a build job to the PR route only when a real PR times out. A Catalan PR star
    to the receipt as data only. They are pinned too (Lead, 2026-11-14): `build.json` holds
    the sha256 of `build.log`, and the sha256 of `build.json` is the job output
    `build_record_sha256`. `unpack` refuses a mismatch of either file before it reads them.
-3. Job `verify` has `needs: build`. Its gate also stops (claimed only) when
+   More build jobs (task 3a0d2fb4, 2026-12-14): a split profile may set `"chain": {"max_build_jobs": N}`, N from 1
+   to 4 (default 1; `prepare` refuses any other `chain` key on a split profile, and `chain` on a one-job profile).
+   The last step of each build job, `verifier.py build_leg` (always, never fails the job), writes the job output
+   `next`: true when the build reached the job's deadline (or an OOM back-off that the deadline cut), the job made a
+   new pack, and fewer than N build jobs ran. Then job `build2` (and `build3`, `build4`) runs: it has no gate (as
+   `chain_build2`), runs `prepare` and `setup`, downloads the pack of the job before it, unpacks it, continues the
+   build with the Lake worker count of that job's last attempt, packs and uploads
+   `verifier-build-<run>-<attempt>-<issue>-build2` (and so on), and runs `build_leg` again. The build record of
+   each job keeps the records of the earlier jobs in order (`build.previous_jobs`). These jobs need no Comparator
+   patch, so any toolchain (the check chain's v4.34.1 rule is for its export and check jobs). Critical-line zeros
+   has N = 3: #360 (run 49225767824) built 9,871 of 10,094 Lake jobs in its build job, and its check job then spent
+   the whole deadline on the rest of the build in the swap of the check unit; the export and the replay never ran.
+   To test this path on a fixture that fits one build job, a maintainer smoke may set the dispatch input
+   `smoke_build_minutes` (30 to 300, a silent issue smoke only, `smoke.dispatch`): each build job then stops its
+   build after that many minutes (`smoke_build_seconds` in the request; `prepare` refuses it off a `test_only` run).
+3. Job `verify` has `needs: [build, build2, build3, build4]`; its step `verifier.py build_pick` takes the last of
+   them that succeeded with a pack (from `toJSON(needs)`; the jobs that ran must be build..buildK, each before the
+   last with `next`), and the download and `unpack` use that job's artifact and outputs. Its gate also stops (claimed only) when
    job 1's gate said `false`. Its `if:` uses `!cancelled()`, because
    GitHub skips a job whose needed job was skipped unless a status function is
    used. So a run without split works as before. After `setup`, a split run

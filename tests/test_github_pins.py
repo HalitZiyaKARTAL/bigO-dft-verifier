@@ -647,6 +647,42 @@ class BuildPinTests(Base):
         launched, _ = self.run_build(['timeout'])
         self.assertEqual([a[-1] for a in launched], ['1'])
 
+    def test_a_build_that_continues_an_earlier_job_keeps_its_record(self):
+        # Task 3a0d2fb4: build2 restored the record of build (unpack), which itself continued nothing; build3 restores
+        # build2's. Each new record lists the earlier jobs' records in order, so the final receipt shows the whole build.
+        first = {'exit_code': 1, 'systemd_result': 'timeout', 'attempts': [{'lake_jobs': 4}]}
+        data = v.receipt(); data.update(build=first, unpack={'sha256': 'a' * 64}); v.save(data)
+        self.run_build(['timeout'])
+        second = v.receipt()['build']
+        self.assertEqual(second['previous_jobs'], [first])
+        data = v.receipt(); data['build'] = second; v.save(data)
+        self.run_build(['success'])
+        third = v.receipt()['build']
+        self.assertEqual(third['previous_jobs'], [first, {k: x for k, x in second.items() if k != 'previous_jobs'}])
+        self.assertEqual(third['systemd_result'], 'success')
+        # Without unpack (the first build job), a record already in the receipt is not an earlier job.
+        data = v.receipt(); data.pop('unpack'); v.save(data)
+        self.run_build(['success'])
+        self.assertNotIn('previous_jobs', v.receipt()['build'])
+
+    def test_a_smoke_build_deadline_cuts_the_build_only_on_a_test_only_run(self):
+        # Task 3a0d2fb4: a maintainer smoke (smoke_build_seconds, test_only) stops the build early so build2 runs.
+        data = v.receipt(); data.update(test_only=True, smoke_build_seconds=4500); v.save(data)
+        launched, _ = self.run_build(['timeout'])
+        self.assertIn('--property=RuntimeMaxSec=4500', launched[0])
+        data = v.receipt(); data['test_only'] = False; v.save(data)
+        launched, _ = self.run_build(['timeout'])
+        self.assertIn('--property=RuntimeMaxSec=19200', launched[0])
+
+    def test_prepare_takes_a_smoke_build_deadline_only_on_a_test_only_request(self):
+        for flags in [{'test_only': False, 'smoke_build_seconds': 4500}, {'smoke_build_seconds': 4500},
+                      {'test_only': True, 'smoke_build_seconds': 1799}, {'test_only': True, 'smoke_build_seconds': 18001},
+                      {'test_only': True, 'smoke_build_seconds': '4500'}]:
+            request = self.work.parent / 'flags.json'; request.write_text(json.dumps(flags))
+            with self.subTest(flags=flags), patch.dict(os.environ, BOS_REQUEST_PATH=str(request)), \
+                    self.assertRaisesRegex(ValueError, 'smoke_build_seconds'):
+                v.prepare()
+
     def test_the_retries_stop_at_one_worker(self):
         launched, runs = self.run_build(['oom-kill'] * 4)
         self.assertEqual([a[-1] for a in launched], ['4', '3', '2', '1'])

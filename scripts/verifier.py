@@ -311,6 +311,13 @@ def prepare():
             'run_url': f"https://github.com/{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/{os.environ.get('GITHUB_RUN_ID', '')}",
             'steps': [], 'kernels': {'lean': {'status': 'not_started'}, 'nanoda': {'status': 'not_started'}},
             'axiom_audit': {'status': 'not_started'}}
+    # A maintainer smoke's short build deadline (smoke.dispatch, smoke_build_minutes; task 3a0d2fb4): only on a
+    # test_only run, never on a real submission.
+    if 'smoke_build_seconds' in selected_flags:
+        seconds = selected_flags['smoke_build_seconds']
+        if selected_flags.get('test_only') is not True or type(seconds) is not int or not 1800 <= seconds <= 18000:
+            raise ValueError('smoke_build_seconds is only for a test_only smoke, from 1800 to 18000')
+        data['smoke_build_seconds'] = seconds
     save(data)
     request_path = os.environ.get('BOS_REQUEST_PATH')
     event = json.loads(Path(request_path or os.environ['GITHUB_EVENT_PATH']).read_text())
@@ -1042,8 +1049,18 @@ CHAIN_TOOLCHAIN = 'leanprover/lean4:v4.34.1'
 
 def check_chain_profile(profile, request):
     """prepare: a github-chain profile runs only on CHAIN_TOOLCHAIN, with a tools file that has the Comparator patches
-    (the segmented check, a copy of Replay.lean of that release), and with chain caps in range (chain.caps)."""
+    (the segmented check, a copy of Replay.lean of that release), and with chain caps in range (chain.caps). A
+    github-split profile may set only chain.max_build_jobs (SPLIT_BUILD_JOBS: the build continues in more jobs); the build
+    jobs need no Comparator patch, so any toolchain."""
+    if profile.get('runner') == 'github-split' and 'chain' in profile:
+        if not isinstance(profile['chain'], dict) or set(profile['chain']) != {'max_build_jobs'}:
+            raise ValueError('a github-split profile may set only chain.max_build_jobs')
+        import chain  # chain.py imports this module; import it only here.
+        chain.caps(profile)
+        return
     if profile.get('runner') != 'github-chain':
+        if 'chain' in profile:
+            raise ValueError('chain is only for a github-chain or github-split profile')
         return
     pins = json.loads((ROOT / profile.get('tools_file', 'profiles/tools.json')).read_text())
     if profile.get('lean_toolchain') != CHAIN_TOOLCHAIN or request.get('lean_toolchain') != CHAIN_TOOLCHAIN \
@@ -1055,6 +1072,11 @@ def check_chain_profile(profile, request):
 
 # Split build (docs/execution.md). Job 1 stops its build in time to pack and upload.
 BUILD_PACK_SECONDS = 15 * 60
+# The build jobs of a split run (submission-check.yml job ids), in order. A profile's chain.max_build_jobs (default 1) says
+# how many may run: a job continues the build of the one before it when that one reached its deadline (task 3a0d2fb4,
+# 2026-12-14: #360, run 49225767824, built 9,871 of 10,094 Lake jobs in one job, and the check job then spent its whole
+# deadline on the rest of the build).
+SPLIT_BUILD_JOBS = ['build', 'build2', 'build3', 'build4']
 BUILD_ARTIFACT = ROOT / 'build-artifact'
 # The pack is a tar stream compressed with zstd -3 (Lead, 2026-11-11, task b1457f08: ir/ travels in the pack, and the
 # generated C compresses about 36x). BUILD_MAX_BYTES caps the compressed file (the artifact). BUILD_MAX_RAW_BYTES caps
@@ -1112,6 +1134,8 @@ def build():
     not fatal: pack keeps what exists, and job 2 continues or fails as one job would."""
     sandbox_preflight()
     deadline = receipt()['started_unix'] + DEADLINE_SECONDS - BUILD_PACK_SECONDS
+    if receipt().get('test_only') is True and receipt().get('smoke_build_seconds'):
+        deadline = min(deadline, receipt()['started_unix'] + receipt()['smoke_build_seconds'])
     attempts = []
     for jobs in LAKE_WORKERS[LAKE_WORKERS.index(first_lake_workers(receipt())):]:
         if attempts:
@@ -1130,9 +1154,13 @@ def build():
         print(f'build: {jobs} Lake workers, exit {code}, {systemd_result}', flush=True)
         if systemd_result != 'oom-kill' or guard_stop:
             break
-    # The top-level fields are those of the last attempt, with the total time and the highest samples.
+    # The top-level fields are those of the last attempt, with the total time and the highest samples. A build that
+    # continues the one of an earlier job (unpack restored its record) keeps the records of the earlier jobs in order.
     data = receipt()
-    data['build'] = {**{k: v for k, v in attempts[-1].items() if k != 'lake_jobs'},
+    prior = data.get('build') if data.get('unpack') and isinstance(data.get('build'), dict) else None
+    earlier = ([*prior.get('previous_jobs', []), {k: v for k, v in prior.items() if k != 'previous_jobs'}]
+               if prior else [])
+    data['build'] = {**({'previous_jobs': earlier} if earlier else {}),**{k: v for k, v in attempts[-1].items() if k != 'lake_jobs'},
                      'wall_seconds': round(sum(a['wall_seconds'] for a in attempts), 3),
                      'sampled_peak_cgroup_bytes': max(a['sampled_peak_cgroup_bytes'] for a in attempts),
                      'sampled_peak_swap_bytes': max(a['sampled_peak_swap_bytes'] for a in attempts),
@@ -1261,6 +1289,59 @@ def decompress(source, target, limit):
         target.unlink(missing_ok=True)
         raise
     return total
+
+
+def write_outputs(**values):
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+            for key, value in values.items():
+                out.write(f'{key}={value}\n')
+
+
+def build_leg():
+    """Last step of each build job of a split run (always): the job output next = true when the next build job must
+    continue this build: the build reached the job's deadline (or a back-off that the deadline cut), this job made a
+    new pack, and fewer than the profile's chain.max_build_jobs build jobs ran. Never fails the job."""
+    import chain  # chain.py imports this module; import it only here.
+    name = os.environ.get('BOS_BUILD_JOB', '')
+    out = {'next': 'false'}
+    try:
+        if name not in SPLIT_BUILD_JOBS:
+            raise ValueError('BOS_BUILD_JOB must name a build job')
+        data = receipt() if (ART / 'receipt.json').is_file() else {}
+        profile = data.get('profile') if isinstance(data.get('profile'), dict) else None
+        if profile and data.get('status') != 'setup_failed':
+            result, _ = chain.build_state(data)
+            pack = data.get('pack', {}).get('sha256', '')
+            new_pack = bool(pack) and pack != data.get('unpack', {}).get('sha256')
+            more = SPLIT_BUILD_JOBS.index(name) + 1 < chain.caps(profile)['max_build_jobs']
+            out['next'] = 'true' if result == 'continue' and new_pack and more else 'false'
+            out['build'] = result
+    except Exception as exc:  # The output says stop; the check job continues the build, as with one build job.
+        out = {'next': 'false', 'error': str(exc)[:200].replace('\n', ' ')}
+    write_outputs(**out)
+    print('build leg ' + name + ': ' + json.dumps(out, sort_keys=True), flush=True)
+
+
+def build_pick():
+    """The check job of a split run: the build job whose pack it restores. The build jobs that ran are build..buildK in
+    order (BOS_BUILD_NEEDS, toJSON(needs)), each one before the last said next. It takes the last one that succeeded with
+    a pack (the check job continues the build from there, as after a partial build); with none, the last one, and unpack
+    then refuses it as before."""
+    needs = json.loads(os.environ['BOS_BUILD_NEEDS'])
+    job = lambda n: needs.get(n) if isinstance(needs.get(n), dict) else None
+    ran = [n for n in SPLIT_BUILD_JOBS if job(n) and job(n).get('result') != 'skipped']
+    if not ran or ran != SPLIT_BUILD_JOBS[:len(ran)]:
+        raise ValueError('the build jobs that ran are not build..buildK')
+    if any((job(n).get('outputs') or {}).get('next') != 'true' for n in ran[:-1]):
+        raise ValueError('a build job ran without the one before it saying next')
+    usable = [n for n in ran if job(n).get('result') == 'success'
+              and re.fullmatch('[0-9a-f]{64}', (job(n).get('outputs') or {}).get('build_sha256', ''))]
+    pick = usable[-1] if usable else ran[-1]
+    outputs = job(pick).get('outputs') or {}
+    write_outputs(job=pick, suffix='' if pick == 'build' else '-' + pick, result=job(pick).get('result', ''),
+                  build_sha256=outputs.get('build_sha256', ''), build_record_sha256=outputs.get('build_record_sha256', ''))
+    print(f'build pick: {pick} of {", ".join(ran)}', flush=True)
 
 
 def unpack():
@@ -1525,7 +1606,8 @@ def finalize():
 
 
 def main():
-    parser = argparse.ArgumentParser(); parser.add_argument('phase', choices=['prepare', 'setup', 'build', 'pack', 'verify', 'unpack', 'verify_lean', 'verify_nanoda', 'finalize'])
+    parser = argparse.ArgumentParser(); parser.add_argument('phase', choices=['prepare', 'setup', 'build', 'pack', 'verify', 'unpack', 'verify_lean', 'verify_nanoda', 'finalize',
+                                                                'build_leg', 'build_pick'])
     phase = parser.parse_args().phase
     try:
         globals()[phase]()

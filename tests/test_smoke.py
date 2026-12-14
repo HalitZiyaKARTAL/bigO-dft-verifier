@@ -602,6 +602,22 @@ class CriticalLineZerosSmokeTests(SubsetSumSmokeTests):
                 self.assertTrue(selected['record_gate']['test_only'])
                 self.assertTrue(smoke.active(selected));self.assertTrue(smoke.silent(selected))
                 self.assertEqual(selected['inputs']['challenge_file'],'challenges/other-critical-line-zeros/Statement.lean')
+                self.assertNotIn('smoke_build_seconds',selected)
+
+    def test_a_short_build_deadline_only_on_a_silent_issue_smoke(self):
+        # Task 3a0d2fb4: smoke_build_minutes makes build2..build4 run on the fixture (it fits one build job).
+        def dispatch(minutes,item=None):
+            event=self.tmp/'event.json'
+            event.write_text(json.dumps({'inputs':{'smoke_route':'issue','smoke_number':'95','smoke_build_minutes':minutes}}))
+            with patch.dict(os.environ,GITHUB_EVENT_NAME='workflow_dispatch',GITHUB_EVENT_PATH=str(event),BOS_SMOKE_DISPATCH='1',
+                            GITHUB_OUTPUT=str(self.tmp/'output'),GITHUB_ACTOR='Submitter'),patch.object(s,'api',return_value=item or self.issue()):
+                self.assertTrue(smoke.dispatch(None))
+            return json.loads(Path('requests/95.json').read_text())
+        self.assertEqual(dispatch('75')['smoke_build_seconds'],4500)
+        self.assertNotIn('smoke_build_seconds',dispatch(''))
+        for minutes in ['29','301','075','7.5','abc','1000']:
+            with self.subTest(minutes=minutes),self.assertRaises(ValueError):
+                dispatch(minutes)
 
     def test_only_a_maintainer_test_issue_with_the_fixture_form(self):
         # 2/3 is below the floor; 0 is refused by the form; 38/54 is unreduced.

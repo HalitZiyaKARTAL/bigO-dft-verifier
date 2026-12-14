@@ -547,6 +547,85 @@ class BuildTests(Base):
             runpy.run_path(str(ROOT / 'scripts/inside.py'), run_name='__main__')
 
 
+class SplitBuildJobTests(Base):
+    """Task 3a0d2fb4 (#360, run 49225767824: one build job built 9,871 of 10,094 Lake jobs): a split profile's
+    chain.max_build_jobs lets build2..build4 continue the build (verifier.build_leg, build_pick)."""
+    def outputs(self):
+        lines = self.output.read_text().splitlines() if self.output.exists() else []
+        self.output.unlink(missing_ok=True)
+        return dict(line.split('=', 1) for line in lines)
+
+    def leg(self, job, systemd_result, max_build_jobs=3, pack='b' * 64, unpack=None, status=None, lake_jobs=4):
+        profile = {'runner': 'github-split', **({'chain': {'max_build_jobs': max_build_jobs}} if max_build_jobs else {})}
+        data = {'started_unix': 1000.0, 'profile': profile, 'pack': {'sha256': pack},
+                'build': {'attempts': [{'lake_jobs': lake_jobs, 'exit_code': 0 if systemd_result == 'success' else 1,
+                                        'systemd_result': systemd_result, 'guard_stop': None}]},
+                **({'unpack': {'sha256': unpack}} if unpack else {}), **({'status': status} if status else {})}
+        v.save(data)
+        with patch.dict(os.environ, BOS_BUILD_JOB=job):
+            v.build_leg()
+        return self.outputs()
+
+    def test_leg_says_next_only_for_a_build_cut_by_the_deadline_within_the_cap(self):
+        self.assertEqual(self.leg('build', 'timeout'), {'next': 'true', 'build': 'continue'})
+        self.assertEqual(self.leg('build2', 'timeout', unpack='a' * 64)['next'], 'true')
+        # A back-off that the deadline cut (oom-kill at more than one worker) continues too; at one worker it stops.
+        self.assertEqual(self.leg('build', 'oom-kill', lake_jobs=2)['next'], 'true')
+        self.assertEqual(self.leg('build', 'oom-kill', lake_jobs=1)['next'], 'false')
+        # A finished build, the last allowed job, no cap (every split profile today), no new pack, setup failed: stop.
+        self.assertEqual(self.leg('build', 'success'), {'next': 'false', 'build': 'done'})
+        self.assertEqual(self.leg('build3', 'timeout', unpack='a' * 64)['next'], 'false')
+        self.assertEqual(self.leg('build', 'timeout', max_build_jobs=None)['next'], 'false')
+        self.assertEqual(self.leg('build2', 'timeout', unpack='b' * 64)['next'], 'false')
+        self.assertEqual(self.leg('build', 'timeout', pack='')['next'], 'false')
+        self.assertEqual(self.leg('build', 'timeout', status='setup_failed'), {'next': 'false'})
+        # A wrong job name or a cap out of range never fails the job: the output says stop.
+        self.assertEqual(self.leg('build5', 'timeout')['next'], 'false')
+        self.assertEqual(self.leg('build', 'timeout', max_build_jobs=5)['next'], 'false')
+        (self.art / 'receipt.json').unlink()
+        with patch.dict(os.environ, BOS_BUILD_JOB='build'):
+            v.build_leg()
+        self.assertEqual(self.outputs(), {'next': 'false'})
+
+    def pick(self, needs):
+        with patch.dict(os.environ, BOS_BUILD_NEEDS=json.dumps(needs)):
+            v.build_pick()
+        return self.outputs()
+
+    def test_pick_takes_the_last_build_job_with_a_pack(self):
+        ran = lambda result='success', next='false', sha='c' * 64: {'result': result, 'outputs': {
+            'next': next, 'build_sha256': sha, 'build_record_sha256': 'd' * 64}}
+        skipped = {'result': 'skipped', 'outputs': {}}
+        self.assertEqual(self.pick({'build': ran(), 'build2': skipped, 'build3': skipped, 'build4': skipped}),
+                         {'job': 'build', 'suffix': '', 'result': 'success', 'build_sha256': 'c' * 64, 'build_record_sha256': 'd' * 64})
+        self.assertEqual(self.pick({'build': ran(next='true'), 'build2': ran(next='true', sha='e' * 64), 'build3': ran(sha='f' * 64),
+                                    'build4': skipped})['suffix'], '-build3')
+        # build3 failed or uploaded no pack: build2's pack, and the check job continues the build from there.
+        for last in [ran('failure', sha='f' * 64), ran(sha='')]:
+            out = self.pick({'build': ran(next='true'), 'build2': ran(next='true', sha='e' * 64), 'build3': last, 'build4': skipped})
+            self.assertEqual((out['job'], out['build_sha256']), ('build2', 'e' * 64))
+        # No build job with a pack: the last one, and unpack refuses it as with one build job.
+        self.assertEqual(self.pick({'build': ran('failure', sha='')})['result'], 'failure')
+        # A gap, or a job that ran although the one before it did not say next, is an error.
+        for needs in [{'build': skipped, 'build2': ran()}, {'build': ran(next='true'), 'build2': skipped, 'build3': ran()},
+                      {'build': ran(), 'build2': ran()}, {}]:
+            with self.subTest(needs=needs), self.assertRaises(ValueError):
+                self.pick(needs)
+
+    def test_prepare_takes_max_build_jobs_only_on_a_split_profile(self):
+        request = {'lean_toolchain': 'leanprover/lean4:v4.33.0-rc2'}
+        v.check_chain_profile({'runner': 'github-split', 'chain': {'max_build_jobs': 3}}, request)
+        v.check_chain_profile({'runner': 'github-split'}, request)
+        v.check_chain_profile({'runner': 'github'}, request)
+        for profile in [{'runner': 'github-split', 'chain': {'max_build_jobs': 5}},
+                        {'runner': 'github-split', 'chain': {'max_build_jobs': 0}},
+                        {'runner': 'github-split', 'chain': {'max_build_jobs': 2, 'max_check_jobs': 2}},
+                        {'runner': 'github-split', 'chain': 3},
+                        {'runner': 'github', 'chain': {'max_build_jobs': 2}}]:
+            with self.subTest(profile=profile), self.assertRaises(ValueError):
+                v.check_chain_profile(profile, request)
+
+
 try:
     import yaml
 except ImportError:
@@ -566,20 +645,23 @@ class WorkflowTests(unittest.TestCase):
     def test_build_job(self):
         jobs = self.load('submission-check.yml')['jobs']
         # The check chain's jobs follow (tests/test_chain.py).
-        self.assertEqual(list(jobs)[:3], ['build', 'verify', 'pr_verify'])
-        self.assertTrue(all(name.startswith('chain_') for name in list(jobs)[3:]))
+        self.assertEqual(list(jobs)[:6], ['build', 'build2', 'build3', 'build4', 'verify', 'pr_verify'])
+        self.assertTrue(all(name.startswith('chain_') for name in list(jobs)[6:]))
         build, verify = jobs['build'], jobs['verify']
         self.assertEqual(build['if'], "inputs.split && inputs.route == 'issue'")
         self.assertEqual(build['permissions'], {'contents': 'read', 'issues': 'read'})
         self.assertEqual(build['timeout-minutes'], 350)
         self.assertEqual(build['outputs'], {'proceed': '${{ steps.gate.outputs.proceed }}',
                                             'build_sha256': '${{ steps.pack.outputs.build_sha256 }}',
-                                            'build_record_sha256': '${{ steps.pack.outputs.build_record_sha256 }}'})
+                                            'build_record_sha256': '${{ steps.pack.outputs.build_record_sha256 }}',
+                                            'next': '${{ steps.leg.outputs.next }}'})
         runs = [step.get('run') or step['uses'].split('@')[0] for step in build['steps']]
         self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
                                 'python3 scripts/submissions.py preflight', 'python3 -m unittest discover -s tests -v',
                                 'python3 scripts/verifier.py prepare', 'python3 scripts/verifier.py setup',
-                                'python3 scripts/verifier.py build', 'python3 scripts/verifier.py pack', 'actions/upload-artifact'])
+                                'python3 scripts/verifier.py build', 'python3 scripts/verifier.py pack', 'actions/upload-artifact',
+                                'python3 scripts/verifier.py build_leg'])
+        self.assertEqual((build['steps'][10]['id'], build['steps'][10]['if'], build['env']['BOS_BUILD_JOB']), ('leg', 'always()', 'build'))
         self.assertEqual(build['steps'][0]['with'], {'ref': '${{ github.sha }}', 'persist-credentials': False})
         pack, upload = build['steps'][8], build['steps'][9]
         self.assertEqual((pack['id'], pack['if']), ('pack', "${{ !cancelled() && steps.prepare.outcome == 'success' }}"))
@@ -589,25 +671,47 @@ class WorkflowTests(unittest.TestCase):
         # The same action pins as the other jobs.
         pins = {step['uses'] for step in verify['steps'] if 'uses' in step}
         self.assertTrue({step['uses'] for step in build['steps'] if 'uses' in step} <= pins)
+        # build2..build4 (task 3a0d2fb4): each continues the build of the job before it when that one says next, from its
+        # pack, with no gate (as chain_build2), and says next itself.
+        for name, prev in [('build2', 'build'), ('build3', 'build2'), ('build4', 'build3')]:
+            job = jobs[name]
+            self.assertEqual((job['needs'], job['if']), (prev, "${{ !cancelled() && needs.%s.outputs.next == 'true' }}" % prev))
+            self.assertEqual((job['timeout-minutes'], job['permissions']), (350, {'contents': 'read', 'issues': 'read'}))
+            self.assertEqual((job['env']['BOS_SPLIT'], job['env']['BOS_BUILD_JOB']), ('true', name))
+            runs = [step.get('run') or step['uses'].split('@')[0] for step in job['steps']]
+            self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
+                                    'python3 -m unittest discover -s tests -v', 'python3 scripts/verifier.py prepare',
+                                    'python3 scripts/verifier.py setup', 'actions/download-artifact', 'python3 scripts/verifier.py unpack',
+                                    'python3 scripts/verifier.py build', 'python3 scripts/verifier.py pack', 'actions/upload-artifact',
+                                    'python3 scripts/verifier.py build_leg'])
+            suffix = '' if prev == 'build' else '-' + prev
+            self.assertEqual(job['steps'][6]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}' + suffix)
+            self.assertEqual(job['steps'][7]['env'], {'BOS_BUILD_RESULT': '${{ needs.%s.result }}' % prev,
+                                                      'BOS_BUILD_SHA256': '${{ needs.%s.outputs.build_sha256 }}' % prev,
+                                                      'BOS_BUILD_RECORD_SHA256': '${{ needs.%s.outputs.build_record_sha256 }}' % prev})
+            self.assertEqual(job['steps'][10]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-' + name)
+            self.assertEqual(job['steps'][3]['env'], {'BOS_SPLIT': ''})
+            self.assertTrue({step['uses'] for step in job['steps'] if 'uses' in step} <= pins)
 
     def test_verify_job(self):
         jobs = self.load('submission-check.yml')['jobs']
         verify = jobs['verify']
-        self.assertEqual(verify['needs'], 'build')
+        self.assertEqual(verify['needs'], ['build', 'build2', 'build3', 'build4'])
         # A skipped build skips its dependents unless a status function is used. Not always(): a cancel stops the run.
         self.assertEqual(verify['if'], "${{ !cancelled() && inputs.route == 'issue' && !inputs.chain }}")
         steps = verify['steps']
         runs = [step.get('run') or step['uses'].split('@')[0] for step in steps]
         at = runs.index('python3 scripts/verifier.py setup')
-        self.assertEqual(runs[at + 1:at + 4], ['actions/download-artifact', 'python3 scripts/verifier.py unpack',
-                                               'python3 scripts/verifier.py verify_lean'])
-        download, unpack = steps[at + 1], steps[at + 2]
-        self.assertEqual(download['with'], {'name': 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}',
+        self.assertEqual(runs[at + 1:at + 5], ['python3 scripts/verifier.py build_pick', 'actions/download-artifact',
+                                               'python3 scripts/verifier.py unpack', 'python3 scripts/verifier.py verify_lean'])
+        pick, download, unpack = steps[at + 1], steps[at + 2], steps[at + 3]
+        self.assertEqual((pick['id'], pick['env']), ('pick', {'BOS_BUILD_NEEDS': '${{ toJSON(needs) }}'}))
+        self.assertEqual(download['with'], {'name': 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}${{ steps.pick.outputs.suffix }}',
                                             'path': 'build-artifact'})
-        self.assertEqual(unpack['env'], {'BOS_BUILD_RESULT': '${{ needs.build.result }}',
-                                         'BOS_BUILD_SHA256': '${{ needs.build.outputs.build_sha256 }}',
-                                         'BOS_BUILD_RECORD_SHA256': '${{ needs.build.outputs.build_record_sha256 }}'})
-        for step in [download, unpack]:
+        self.assertEqual(unpack['env'], {'BOS_BUILD_RESULT': '${{ steps.pick.outputs.result }}',
+                                         'BOS_BUILD_SHA256': '${{ steps.pick.outputs.build_sha256 }}',
+                                         'BOS_BUILD_RECORD_SHA256': '${{ steps.pick.outputs.build_record_sha256 }}'})
+        for step in [pick, download, unpack]:
             self.assertEqual(step['if'], "inputs.split && steps.gate.outputs.proceed == 'true'")
         gate = next(step for step in steps if step.get('id') == 'gate')
         self.assertEqual(gate['env'], {'GH_TOKEN': '${{ github.token }}', 'BOS_BUILD_PROCEED': '${{ needs.build.outputs.proceed }}'})

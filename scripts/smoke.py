@@ -325,6 +325,13 @@ def dispatch(lease):
             raise ValueError('This smoke requires a maintainer test issue (label test)')
     selected.update(test_only=True, live_smoke=tag, lease_kind="smoke",
                     record_gate={'test_only': True, 'reason': 'authorized fixed-pin smoke; record gate bypassed'})
+    # A short build deadline (task 3a0d2fb4): a maintainer smoke of a split profile can make build2..build4 run on a
+    # fixture that fits one build job. Only a silent issue smoke; verifier.prepare refuses it off a test_only run.
+    minutes = inputs.get('smoke_build_minutes', '') or ''
+    if minutes:
+        if route != 'issue' or not silent_tag or not re.fullmatch('[1-9][0-9]{1,2}', minutes) or not 30 <= int(minutes) <= 300:
+            raise ValueError('smoke_build_minutes must be 30 to 300, and only on a silent issue smoke')
+        selected['smoke_build_seconds'] = int(minutes) * 60
     if not active(selected):
         raise ValueError('Smoke request is outside the fixed test scope')
     # Explicit maintainer dispatch may repeat the fixture; automated scans cannot.

@@ -15,6 +15,10 @@ on:
         description: Test issue or PR number (fixed fixtures only; Catalan needs a maintainer issue with label test)
         type: string
         default: ''
+      smoke_build_minutes:
+        description: Maintainer-only, a silent issue smoke only - each build job of a split run stops its build after this many minutes (30 to 300), so the next build job runs (task 3a0d2fb4)
+        type: string
+        default: ''
       requeue_issue:
         description: Maintainer-only requeue (task 8b170a8c) - the issue number whose admission record is removed after a timeout on OUR side; this run then does nothing else
         type: string
