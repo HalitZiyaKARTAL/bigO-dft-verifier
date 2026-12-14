@@ -251,6 +251,56 @@ PrimeGapsLib or the Bombieri-Vinogradov theorem) under `Submission/`, with impor
 `Submission/` is staged as data (at most 1 MB each; Axiom Math's certificate is one); no other
 file type is staged.
 
+## Unit-distance final grid
+
+Open since 2026-12-05 (verifier #244). Issue route only. Use Lean
+`leanprover/lean4:v4.34.1` and the Mathlib pin in `profiles/lake-manifest.json` (the DFT pin). The trusted
+statement is `challenges/other-unit-distance-grid/Statement.lean`, namespace `GridRefinement`. It imports `Mathlib`.
+Copy it byte for byte into your sources (for example `Submission/UnitDistanceStatement.lean`), and for a whole
+number `v`, export the theorem at universe `0`:
+
+```lean
+import Submission.UnitDistanceStatement
+
+theorem Race.bound : GridRefinement.Bound.{0} v := by
+  -- Supply the proof.
+```
+
+`Bound v` says that for some positive grid dimensions `n` and `m` with `n * m ≤ v`, the final algebraic step
+(`GridObstruction`, for every constant field and every algebraically closed field of characteristic 0) holds on
+the `n × m` grid of indexed edges. A smaller `v` is better; the form refuses a fraction; the range is `0 ≤ v ≤ 100`
+(the board baseline, 20·5). Put the OpenAI library and every other source your proof imports under
+`Submission/`, with imports renamed to `Submission.*`. A definition that differs from the statement is a statement
+mismatch. Copy the verifier's `Statement.lean` bytes exactly: the trusted statement has no `private` declaration, and a
+copy that adds or changes one is a statement mismatch. Submissions on this board build with `autoImplicit = true`
+for the `Submission` root (profile `source_lean_options`); the trusted statement and the audit stay at `false`.
+See [the statement README](../challenges/other-unit-distance-grid/README.md).
+
+## One-sample matroid prophet inequality
+
+Open since 2026-12-05 (verifier #249). Issue route only. Use Lean
+`leanprover/lean4:v4.34.1` and the Mathlib pin in `profiles/lake-manifest.json` (the DFT pin). The trusted
+statement is `challenges/other-matroid-prophet/Statement.lean`, namespace `OAI.MatroidProphet`. It imports `Mathlib`.
+Copy it byte for byte into your sources (for example `Submission/MatroidProphetStatement.lean`; it has no `private`
+declaration, and a copy that adds or changes one is a statement mismatch), and for an exact reduced fraction `p / q`:
+
+```lean
+import Submission.MatroidProphetStatement
+
+theorem Race.bound : OAI.MatroidProphet.Bound ((p : ℚ) / q) := by
+  -- Supply the proof.
+```
+
+`Bound c` is OpenAI's one-sample matroid selection challenge with the constant `c` in place of `2^-310`: for every
+finite matroid there is an online rule with a finite seed law, feasible for the matroid, whose expected reward is at
+least `c` times the expected offline optimum, for every nonnegative sample and value vectors with independent
+coordinates, equal laws for each sample and its value, and every measurable arrival order. A larger `c` is better; the
+form takes an exact reduced fraction with at most 1300 digits in each integer, `0 < c ≤ 1` (`Bound 0` is trivial, and
+`Bound c` for `c > 1` is false). Put the OpenAI library and every other source your proof imports under `Submission/`,
+with imports renamed to `Submission.*`. The `Submission` root builds with `autoImplicit = true` (profile
+`source_lean_options`); the trusted statement and the audit stay at `false`. A definition that differs from the
+statement is a statement mismatch. See [the statement README](../challenges/other-matroid-prophet/README.md).
+
 ## 3-SAT
 
 Issue route only. It runs on the check chain (`runner` `github-chain`: up to four build jobs,
@@ -293,22 +343,113 @@ one appended theorem, in `challenges/integer-factoring-sqrtlog/Challenge.lean`, 
 `leanprover/lean4:v4.33.1`. See [its README](../challenges/integer-factoring-sqrtlog/README.md).
 There is no `Race.bound` target for other scores yet.
 
-## Zeta zeros on the critical line
+## Simple zeta zeros on the critical line
 
-Closed to issues and PRs. A maintainer can rerun Anthropic's proof of
-`κ* ≥ 3/2 − cot(1/√2)/√2` (their theorem
-`montgomery_taylor_simple_on_critical_line_mult_cumulative`, from anthropics/formal-math
-`zeta23`) against their unchanged statement in `challenges/critical-line-zeros/Challenge.lean`,
-with Lean `leanprover/lean4:v4.33.0-rc2`. See
-[the statement README](../challenges/critical-line-zeros/README.md). There is no `Race.bound`
-target yet.
+Open since 2026-12-10 (verifier #264), after the maintainer smoke and the two statement mutations ran on a
+Submission-layout fixture of Max Petersen's package (see [the runs](execution.md#simple-zeta-zeros-on-the-critical-line-runs-maintainers-only)).
+A run is split (a build job, then the check job) and takes about 5 to 6.5 hours; it holds the verifier queue for that time.
+
+Issue route only. Use Lean `leanprover/lean4:v4.33.0-rc2` and the Mathlib pin in
+`profiles/zeta23-lake-manifest.json` (the pins of Anthropic's zeta23 package). The trusted statement is
+`challenges/other-critical-line-zeros/Statement.lean`, namespace `BigOSpeedrun.CriticalLineZeros`. It
+imports `Mathlib`. Copy it byte for byte into your sources (for example
+`Submission/CriticalLineZerosStatement.lean`; it has no `private` declaration, and a copy that adds or
+changes one is a statement mismatch), and for an exact reduced fraction `p / q`:
+
+```lean
+import Submission.CriticalLineZerosStatement
+
+theorem Race.bound : BigOSpeedrun.CriticalLineZeros.Bound ((p : ℚ) / q) := by
+  -- Supply the proof.
+```
+
+`Bound c` says `liminf_{T → ∞} N₀ˢ(T) / N(T) ≥ c` in the ε-form of Anthropic's statements: for every
+`ε > 0`, `(c − ε) · N(T) ≤ N₀ˢ(T)` for all large `T`, where `N(T)` counts the nontrivial zeros of `ζ` with
+`0 < Im ρ ≤ T` with multiplicity and `N₀ˢ(T)` counts those that are simple and on the critical line. The
+definitions are the definition layer of Anthropic's `zeta23/Challenge.lean` at `16a5ce41`, byte for byte;
+only the constant is a parameter, in the position of their `2 - 1 / cMT` in
+`montgomery_taylor_simple_on_critical_line_mult_cumulative`. Their seventeen theorems are not copied: their
+proofs there are `sorry`. A larger `c` is better; the form takes an exact reduced fraction with at most 40
+digits in each integer, `c > H` (the bound of Anthropic's Lean Verified row), checked as
+`c ≥ 0.672500703679412`, and `c ≤ 1` (`c > 1` is false because
+`N₀ˢ(T) ≤ N(T)` and `N(T)` grows). Put every other source your proof imports under `Submission/`, with
+imports renamed to `Submission.*`; the `Submission` root builds with `autoImplicit = true` (Lean's default,
+as Anthropic's lakefile) and `maxSynthPendingDepth = 3`. Set any other option, such as `maxHeartbeats`,
+in the file that needs it. See
+[the statement README](../challenges/other-critical-line-zeros/README.md).
+
+A maintainer can also rerun Anthropic's own proof of `κ* ≥ 3/2 − cot(1/√2)/√2` (their theorem
+`montgomery_taylor_simple_on_critical_line_mult_cumulative`, from anthropics/formal-math `zeta23`)
+against their unchanged statement in `challenges/critical-line-zeros/Challenge.lean`, with the same Lean
+version. That profile (`profiles/critical-line-zeros.json`) stays closed to issues and PRs. See
+[its statement README](../challenges/critical-line-zeros/README.md).
 
 ## Van der Waerden numbers
 
-Closed to issues and PRs. A maintainer can rerun OpenAI's proof of
-`W_r(k) > k^{k ⌊log₂ r⌋/100000}` (their theorem `OAI.QuantitativeVanDerWaerden.uniform_lower_bound`, from
-openai/math `lean/OAI/Combinatorics/ProgressionColoring`) against their unchanged statement in
-`challenges/van-der-waerden/Challenge.lean`, with Lean `leanprover/lean4:v4.34.1`. See
-[the statement README](../challenges/van-der-waerden/README.md). There is no `Race.bound` target yet.
+Open since 2026-12-08 (verifier #259), after the maintainer smoke and the two statement mutations ran on a
+Submission-layout fixture of Max Petersen's package (see [the runs](execution.md#van-der-waerden-runs-maintainers-only)).
+
+Issue route only. Use Lean `leanprover/lean4:v4.34.1` and the Mathlib pin in
+`profiles/lake-manifest.json` (the DFT pin). The trusted statement is
+`challenges/other-van-der-waerden/Statement.lean`, namespace `BigOSpeedrun.VanDerWaerden`. It imports
+`Mathlib`. Copy it byte for byte into your sources (for example `Submission/VanDerWaerdenStatement.lean`;
+it has no `private` declaration, and a copy that adds or changes one is a statement mismatch), and for an
+exact reduced fraction `p / q`:
+
+```lean
+import Submission.VanDerWaerdenStatement
+
+theorem Race.bound : BigOSpeedrun.VanDerWaerden.Bound ((p : ℚ) / q) := by
+  -- Supply the proof.
+```
+
+`Bound c` says `W_r(k) > k^{c k ⌊log₂ r⌋}` for every `k ≥ K` and every `r ≥ 2`, with one threshold `K`
+for all `r` (the uniform form; `∀ r, ∃ K, …` does not satisfy it). `W r k` is the least positive `N` such
+that every `r`-coloring of `ℕ` has a monochromatic `k`-term progression below `N`. The definitions are
+OpenAI's `lean/ComparatorChallenges/QuantitativeVanDerWaerden.lean` at `1581d4cb`, byte for byte; only the
+coefficient is a parameter, in the position of their `1/100000`. Their one theorem is not copied: its proof
+there is `sorry`. A larger `c` is better; the form takes an exact reduced fraction with at most 1300 digits
+in each integer and `c > 0` (`Bound 0` is the trivial `1 < W r k`, and the grammar has no minus sign).
+The form takes `c ≤ 1000`; there is no other upper gate: a coefficient without a proof fails the build. Put every other source your proof
+imports under `Submission/`, with imports renamed to `Submission.*`; the `Submission` root builds with
+`autoImplicit = false`, the default of this repository and of OpenAI's lakefile at the pin. See
+[the statement README](../challenges/other-van-der-waerden/README.md).
+
+A maintainer can also rerun OpenAI's own proof of `W_r(k) > k^{k ⌊log₂ r⌋/100000}` (their theorem
+`OAI.QuantitativeVanDerWaerden.uniform_lower_bound`, from openai/math
+`lean/OAI/Combinatorics/ProgressionColoring`) against their unchanged statement in
+`challenges/van-der-waerden/Challenge.lean`, with the same Lean version. That profile
+(`profiles/van-der-waerden.json`) stays closed to issues and PRs. See
+[its statement README](../challenges/van-der-waerden/README.md).
+
+## Contingency-table sampling
+
+Open since 2026-12-14 (verifier #321), after the maintainer smoke, the control and the two statement mutations ran on
+a Submission-layout fixture of Max Petersen's package (see [the runs](execution.md#contingency-table-sampling-runs-maintainers-only)).
+A run takes one job, about 30 minutes.
+
+Issue route only. Use Lean `leanprover/lean4:v4.34.1` and the Mathlib pin in `profiles/lake-manifest.json`
+(the DFT pin). The trusted statement is `challenges/other-contingency-tables/Statement.lean`, namespace
+`BigOSpeedrun.ContingencyTables`. It imports `Mathlib`. Copy it byte for byte into your sources (for example
+`Submission/ContingencyTablesStatement.lean`) and import it; do not define its names again in your own files. For an
+exact reduced fraction `p / q`:
+
+```lean
+import Submission.ContingencyTablesStatement
+
+theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound ((p : ℚ) / q) := by
+  -- Supply the proof.
+```
+
+`Bound A` says that the inverse spectral gap of EcoDataLab's feasible ideal chain is at most `A d^17`, with
+`d = 10 + (m+1)(n+1)`, for all finite linearly ordered index sets and all natural margins with equal totals: the
+variance of every real function on the states is at most `A d^17` times its energy. The exponent 17 is fixed. The
+chain is EcoDataLab's `Math115.IdealOracleScales.feasibleChain` (github.com/EcoDataLab/contingency-tables at
+`d851f005`), built from OpenAI's #115 proof code (openai/math at `fd4aeeb2`); no upstream challenge states it. The
+statement copies its definition closure from those two pins byte for byte, in 53 marked blocks. A smaller `A` is
+better; the form takes an exact reduced fraction with `0 < A ≤ 80000` (`Bound 0` is false; `80000` is EcoDataLab's
+own Lean bound, `Bound 80000` in `Validation.lean`). Put every other source your proof imports under `Submission/`,
+with imports renamed to `Submission.*`; the `Submission` root builds with `autoImplicit = false`. The Lean source
+must be under 150 MB in total. See [the statement README](../challenges/other-contingency-tables/README.md).
 
 Integer multiplication has no trusted statement in this gate.

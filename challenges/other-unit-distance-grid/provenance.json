@@ -1,0 +1,21 @@
+{
+  "source_repository": "https://github.com/mvp593/math",
+  "source_commit": "084b2f3d2ffafab9f0c341eab72e6c438b19ebd2",
+  "source_branch": "unit-distance-grid-32",
+  "original_path": "lean/TrustedStatement.lean",
+  "original_git_blob": "5e92f060528df06d8e512319afd7d7f64d961ff2",
+  "original_sha256": "418fa85c221fa1ba5050262600a9af993be8226b4324c0c14e472c78d1cc7b49",
+  "local_path": "Statement.lean",
+  "local_is_byte_identical": false,
+  "local_sha256": "05831fea087f8b380f6a825ef0f6af52935dd6a5007f67431d79ed233ccec83b",
+  "local_git_blob": "ca91c2e4fb76aa9ef502e2f38911e13eab9e54cb",
+  "local_change": "Max's file with the word `private` removed at line 28 (`private noncomputable abbrev mapLocus` became `noncomputable abbrev mapLocus`); no other byte differs. A private name carries its module name, so Comparator could not match the copy of a submission (module Submission.*) with the challenge (module VerifierChallenge): smoke run 47434873112 (verifier 05d20a17), Const does not match for GridRefinement.GeneralPosition.curveCurve.",
+  "source_author": "Max Petersen (mvp593), with OpenAI Codex assistance",
+  "license": "Apache-2.0 for the author's contributions (unit-distance-grid/LICENSE and NOTICE.md of mvp593/math at b5e7f576ce395974a0b61479212fcda67d532a07, where the statement file is byte-identical); copy permission in verifier issue #244, comment 7424420309",
+  "upstream_framework_repository": "https://github.com/openai/math",
+  "upstream_framework_commit": "4eaee87548250b2682affda7d05d947c05554bae",
+  "mathematics": "Rohan Arun, A smaller generic grid in the unit-distance argument, https://github.com/rohanarun/unit-distance-grid-refinement at 4e7b3af0a46a7127a57019a0ab6d76fa2b55fe2e",
+  "review": "BOS Reviewer, verifier issue #244, revision 2 (2026-12-03): accepted as a challenge statement",
+  "lean": "leanprover/lean4:v4.34.1",
+  "mathlib": "d13f23b723b8a846827a245b89c10fc7d3f11612"
+}

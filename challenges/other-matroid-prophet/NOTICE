@@ -1,0 +1,20 @@
+# Notice
+
+`Statement.lean` is a copy of `TrustedStatement.lean` of
+https://github.com/mvp593/math at commit 01e3b98c1278d04fc6d9bc0b2b9fa7c7c2633fcf (branch
+`matroid-prophet-verifier`), written by Max Petersen (GitHub account mvp593) with OpenAI Codex
+assistance, and proposed in verifier issue #249. We change nothing: the copy is byte-identical (blob
+`95c504795da569725bfd4144af434f63457e2e32`, also at the reviewed commit 95f799b1). See `provenance.json`.
+
+Max Petersen's original contributions to the package are licensed under Apache-2.0
+(`LICENSE` and `NOTICE.md` of the package at that commit). The definitions from `Weights` through
+`OneSampleChallenge` are OpenAI's comparator statement (https://github.com/openai/math at commit
+4eaee87548250b2682affda7d05d947c05554bae, Apache-2.0); `OneSampleAtAnySeed` and `Bound` are the author's.
+
+## Sources of the mathematics
+
+1. Qiuyu Chen (Euler), the proof of the exact rational certificate for one-sample matroid prophet
+   inequalities, which uses OpenAI's construction and Ryan Shea's refinements.
+2. darkhipo (MultiAgency swarm), the exact fraction of the earlier leaderboard record
+   (https://github.com/darkhipo/matroid-prophet-tight-corner at commit 352d725190832358c125dca80350d7baa899317d, Apache-2.0).
+3. Max Petersen, the Lean formalization and the improved fraction (the earlier fraction times 262142/262121).

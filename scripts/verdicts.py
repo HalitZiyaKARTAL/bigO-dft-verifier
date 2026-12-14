@@ -67,7 +67,8 @@ def admission(receipt, names):
     if nanoda.get('status') == 'passed':
         return 'passed', 'lean_and_axiom_passed'
     # not_run_chain: a chain (runner github-chain) runs no nanoda pass (chain.py); the Lead's design keeps nanoda advisory.
-    if nanoda.get('status') == 'incomplete' and nanoda.get('reason') in ['out_of_memory', 'timeout', 'disk_limit', 'total_deadline', 'not_run_chain']:
+    # not_run_profile: a profile with "nanoda": false runs none either (verifier.NANODA_OFF, task 8a7e3fa9).
+    if nanoda.get('status') == 'incomplete' and nanoda.get('reason') in ['out_of_memory', 'timeout', 'disk_limit', 'total_deadline', 'not_run_chain', 'not_run_profile']:
         return 'passed', 'lean_and_axiom_passed_nanoda_incomplete'
     return 'pending_review', 'nanoda_ambiguous'
 

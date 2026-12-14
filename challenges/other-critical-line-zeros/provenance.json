@@ -1,0 +1,25 @@
+{
+  "source_repository": "https://github.com/anthropics/formal-math",
+  "commit": "16a5ce41304fcdaea4e0be7c132e1c361dc26da5",
+  "files": [
+    {
+      "original_path": "zeta23/Challenge.lean",
+      "path": "Statement.lean",
+      "part": "the header comment, the import and the definition layer, the first 7,294 bytes (6,749 characters) of this file",
+      "original_sha256": "6f2a4ba95ab8c5319e541a1cc1b3699c0ae8cef23ea8e68f958e11b07281761e",
+      "part_sha256": "0f367cb46ef023311d079bda910119192c87d004f43db9b23c3cf6b8fd7d634b",
+      "bytes": 7294,
+      "modified": false,
+      "note": "The same bytes are in this repository as challenges/critical-line-zeros/Challenge.lean (the whole upstream file, Anthropic's maintainer-only row). tests/test_critical_line_zeros.py compares the two."
+    }
+  ],
+  "local_path": "Statement.lean",
+  "local_sha256": "1a523ee678cb8aba01ae292333db6b4c8f0fd43fc951580da5f09ece8f8cf9bb",
+  "local_git_blob": "b66f6271e2925a8634f922fdbc797e1d2296db66",
+  "local_change": "Anthropic's definition layer, then the new namespace BigOSpeedrun.CriticalLineZeros with one definition, Bound (c : Q): Anthropic's montgomery_taylor_simple_on_critical_line_mult_cumulative with the constant 2 - 1 / cMT replaced by c. Anthropic's seventeen theorems (proofs `sorry`) are NOT copied: a `sorry` in the trusted file would put sorryAx in every submission's axiom audit.",
+  "authors": "Anthropic (the definitions); Big O Speedrun (the parameterization, with assistance from Claude (Anthropic))",
+  "license": "Apache-2.0",
+  "review": "BOS Reviewer, 2026-12-09: statement sound and faithful (the definition layer byte-identical to the pinned upstream file; Bound is the published theorem with only the constant replaced; challenge_iff_bound_below correct both ways). Lead GO 2026-12-09 (verifier issue #264).",
+  "lean": "leanprover/lean4:v4.33.0-rc2",
+  "mathlib": "51e6992efd06126df61a496bebf8f49482a4e129"
+}

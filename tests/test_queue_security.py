@@ -243,7 +243,8 @@ class RequeueTests(unittest.TestCase):
         trust = {'controller_blobs': {}, 'previous_controller_blobs': {'z' * 40: blobs if trusted else {}}}
         with patch.dict(os.environ, GITHUB_RUN_ID='999', GITHUB_RUN_ATTEMPT='1'), patch.object(s, 'api', side_effect=fake.api), \
                 patch.object(q, 'controller_blobs', return_value=blobs), patch.object(q, 'site_trust', return_value=trust), \
-                patch.object(q, 'old_receipt', return_value=status if isinstance(status, dict) else receipt_fixture(status)) as receipt:
+                patch.object(q, 'old_receipt', **({'side_effect': status} if isinstance(status, Exception) else
+                                                  {'return_value': status if isinstance(status, dict) else receipt_fixture(status)})) as receipt:
             entry = q.requeue(kw.pop('number', fake.issue['number']), reason, sha, 'maintainer')
         return entry, receipt
 
@@ -355,6 +356,37 @@ class RequeueTests(unittest.TestCase):
             with self.assertRaisesRegex(q.Refused, 'lease held by run 444'):
                 self.run_requeue(fake)
         self.assertEqual(fake.writes, [])
+
+    def test_a_completed_run_with_no_final_receipt_is_requeued_as_unrun(self):
+        # verifier#334: the runner was lost in verify_lean, so the run ended before the final upload.
+        fake = FakeGitHub(self.issue(), old_head=self.OLD)
+        before = dict(fake.trees['t0'])
+        entry, receipt = self.run_requeue(fake, status=q.NoFinalReceipt('the old run 555 has no final receipt artifact'))
+        receipt.assert_called_once_with('555', '1', 42)
+        self.assertEqual(entry['old_decision'], 'no_final_receipt')
+        after = fake.tree()
+        self.assertEqual(set(before) - set(after), {q.admission_path(fake.key)})
+        self.assertEqual(set(after) - set(before), {f'requeued/42-{self.NEW[:12]}.json'})
+        # The other guards still hold: once per verifier commit, and never on the verifier commit of the old run.
+        fake.trees[fake.commits[fake.head]['tree']][q.admission_path(fake.key)] = s.canonical(
+            {'schema_version': 1, 'key': fake.key, 'run_id': '555', 'run_attempt': '1'}) + '\n'
+        with self.assertRaisesRegex(q.Refused, 'already requeued at verifier commit'):
+            self.run_requeue(fake, status=q.NoFinalReceipt('x'))
+        with self.assertRaisesRegex(q.Refused, 'already ran on this verifier commit'):
+            self.run_requeue(fake, status=q.NoFinalReceipt('x'), sha=self.OLD)
+
+    def test_no_final_receipt_is_refused_while_the_old_run_is_not_completed_or_when_it_expired(self):
+        fake = FakeGitHub(self.issue(), old_head=self.OLD)
+        fake.runs['555']['status'] = 'in_progress'
+        self.refused(fake, 'no final receipt and is not completed', status=q.NoFinalReceipt('x'))
+        fake.runs['555']['status'] = 'completed'
+        self.refused(fake, 'expired', status=q.Refused('the old run 555 has no final receipt artifact (expired): its result is unknown'))
+
+    def test_a_final_receipt_keeps_the_old_rule(self):
+        # With a final receipt, a verdict is still refused and a stop without a verdict is still requeued under its own name.
+        self.refused(FakeGitHub(self.issue(), old_head=self.OLD), 'is a verdict on the proof', status='208-passed-final-45048554930')
+        entry, _ = self.run_requeue(FakeGitHub(self.issue(), old_head=self.OLD))
+        self.assertEqual(entry['old_decision'], 'timeout')
 
     def test_only_an_open_submission_issue_is_requeued(self):
         closed = self.issue()
@@ -481,10 +513,12 @@ class RequeueTests(unittest.TestCase):
         with patch.object(s, 'api', return_value={'artifacts': [{'id': 1, 'name': 'other'}, lean, final]}), patch.object(pr, 'api', return_value=raw) as download:
             self.assertEqual(q.old_receipt('555', '1', 42), {'status': 'timeout'})
             download.assert_called_once_with('actions/artifacts/8/zip', raw=True)
-        # Only the Lean-stage receipt, or an expired final one: refused ("no final receipt").
-        for listed in [[lean], [dict(final, expired=True), lean], [{'id': 1, 'name': 'other'}]]:
-            with patch.object(s, 'api', return_value={'artifacts': listed}), self.assertRaisesRegex(q.Refused, 'no final receipt'):
+        # Only the Lean-stage receipt, or an expired final one: refused ("no final receipt"). Only a final receipt that is absent (not
+        # expired) is NoFinalReceipt, which the requeue may treat as an unrun attempt.
+        for listed, absent in [([lean], True), ([dict(final, expired=True), lean], False), ([{'id': 1, 'name': 'other'}], True)]:
+            with patch.object(s, 'api', return_value={'artifacts': listed}), self.assertRaisesRegex(q.Refused, 'no final receipt') as caught:
                 q.old_receipt('555', '1', 42)
+            self.assertEqual(isinstance(caught.exception, q.NoFinalReceipt), absent)
         with patch.object(s, 'api', return_value={'artifacts': [final]}), patch.object(pr, 'api', return_value=raw + b'x'), self.assertRaises(ValueError):
             q.old_receipt('555', '1', 42)  # the artifact digest does not match
 

@@ -167,6 +167,11 @@ def site_trusts(blobs, trust):
     return blobs in [trust['controller_blobs'], *trust.get('previous_controller_blobs', {}).values()]
 
 
+class NoFinalReceipt(Refused):
+    """The old run attempt ended with no final receipt artifact at all (not an expired one): the runner was lost, or the run was
+    cancelled, before the final upload."""
+
+
 def old_receipt(run_id, attempt, number):
     """The FINAL receipt of the run attempt that the admission record names. The Lean-stage receipt (-lean) is a checkpoint, not
     the outcome of the run, so it is never read here."""
@@ -190,24 +195,28 @@ def old_files(run_id, attempt, number):
     """The files of the FINAL receipt artifact of that run attempt."""
     import pr_submissions as pr
     base = f'verifier-receipt-and-logs-{run_id}-{attempt}-{number}'
-    found = {}
+    found, expired = {}, set()
     for page in range(1, RECEIPT_PAGES + 1):
         got = s.api(f'actions/runs/{run_id}/artifacts?per_page=100&page={page}')['artifacts']
         found.update({a['name']: a for a in got if not a.get('expired')})
+        expired.update(a['name'] for a in got if a.get('expired'))
         if len(got) < 100:
             break
     else:
         raise Refused('too many artifacts in the old run to read')
     artifact = found.get(base)
+    if artifact is None and base in expired:
+        raise Refused(f'the old run {run_id} has no final receipt artifact (expired): its result is unknown')
     if artifact is None:
-        raise Refused(f'the old run {run_id} has no final receipt artifact (expired, or the run ended before the final upload)')
+        raise NoFinalReceipt(f'the old run {run_id} has no final receipt artifact (the run ended before the final upload)')
     return pr.read_archive(pr.api(f"actions/artifacts/{artifact['id']}/zip", raw=True), artifact)
 
 
 def requeue(number, reason, sha, actor, ref=REF):
     """Remove the one admission record of issue `number`, once per issue per verifier commit sha, and say so in the lease tree.
     Refused (nothing changed) unless: the site trust file lists this verifier commit; the issue is an open submission issue;
-    the lease is free; the issue has a record; the old run's receipt ended without a verdict (verdicts.no_verdict); the old run used another
+    the lease is free; the issue has a record; the old run's receipt ended without a verdict (verdicts.no_verdict), or the completed old
+    run attempt has no final receipt at all (runner lost or cancelled before the upload); the old run used another
     verifier commit (our code changed since); and this issue has not been requeued at this commit. Returns the guard entry."""
     if not re.fullmatch(r'[1-9][0-9]{0,8}', str(number)):
         raise Refused('the issue number is not a number')
@@ -237,8 +246,15 @@ def requeue(number, reason, sha, actor, ref=REF):
     run_id, attempt = str(record['run_id']), str(record['run_attempt'])
     if not re.fullmatch(r'[1-9][0-9]{0,19}', run_id) or not re.fullmatch(r'[1-9][0-9]{0,4}', attempt):
         raise Refused('the admission record names no valid run')
-    receipt = old_receipt(run_id, attempt, number)
-    decision = verdicts.no_verdict(receipt)
+    # verifier#334 (Lead, 2026-12-12): a run attempt that ended with no final receipt at all (its runner was lost, or it was cancelled,
+    # before the final upload) gave no result, so it counts as unrun. An expired final receipt is still refused: its result is unknown.
+    try:
+        receipt = old_receipt(run_id, attempt, number)
+        decision = verdicts.no_verdict(receipt)
+    except NoFinalReceipt:
+        if s.api(f'actions/runs/{run_id}').get('status') != 'completed':
+            raise Refused(f'the old run {run_id} has no final receipt and is not completed') from None
+        receipt, decision = None, 'no_final_receipt'
     # verifier#226 (Lead, 2026-11-26): a run whose advisory nanoda check overflowed its worker stack (Lean kernel and axiom audit
     # passed) is held for review only by a limit of ours. It is requeued once per verifier commit, like a timeout: the rerun
     # starts nanoda with a larger stack. The overflow is read from the last nanoda attempt's log (verdicts.nanoda_stack_overflow).

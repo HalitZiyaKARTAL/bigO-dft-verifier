@@ -213,7 +213,7 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 90
-  # Check chain (runner github-chain, docs/execution.md, scripts/chain.py): build1..build4, export, check1..check4
+  # Check chain (runner github-chain, docs/execution.md, scripts/chain.py): build1..build4, export, check1..check6
   # and final, a fixed graph. Each job starts only when the one before it says next (a trusted output); each
   # pinned hand-over is a sha256 that the producing job wrote as an output. The final job writes the one receipt
   # that the report job reads.
@@ -814,8 +814,123 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 90
+  chain_check5:
+    needs: [chain_export, chain_check4]
+    if: ${{ !cancelled() && needs.chain_check4.outputs.next == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: read
+    env:
+      BOS_REQUEST_PATH: request/request.json
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      BOS_SPLIT: 'true'
+      BOS_CHAIN_LEG: check5
+      BOS_CHAIN_STARTED: ${{ needs.chain_check4.outputs.chain_started }}
+      BOS_CHECK_FROM: ${{ needs.chain_check4.outputs.check_from }}
+      BOS_HASH_FROM: ${{ needs.chain_check4.outputs.hash_from }}
+      BOS_EXPORT_SHA256: ${{ needs.chain_export.outputs.export_sha256 }}
+      BOS_CHALLENGE_SHA256: ${{ needs.chain_export.outputs.challenge_sha256 }}
+    outputs:
+      check_from: ${{ steps.leg.outputs.check_from }}
+      hash_from: ${{ steps.leg.outputs.hash_from }}
+      next: ${{ steps.leg.outputs.next }}
+      chain_started: ${{ steps.leg.outputs.chain_started }}
+      leg_sha256: ${{ steps.leg.outputs.leg_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: direct-requests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: requests
+      - run: python3 scripts/submissions.py materialize
+      # The tests run without the job's BOS_SPLIT (see the build job).
+      - env:
+          BOS_SPLIT: ''
+        run: python3 -m unittest discover -s tests -v
+      - id: prepare
+        run: python3 scripts/verifier.py prepare
+      - timeout-minutes: 45
+        run: python3 scripts/verifier.py setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: chain-export-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          path: export-artifact
+      - run: python3 scripts/chain.py check
+      - id: leg
+        if: always()
+        run: python3 scripts/chain.py leg
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chain-leg-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-check5
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 90
+  chain_check6:
+    needs: [chain_export, chain_check5]
+    if: ${{ !cancelled() && needs.chain_check5.outputs.next == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+      issues: read
+    env:
+      BOS_REQUEST_PATH: request/request.json
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      BOS_SPLIT: 'true'
+      BOS_CHAIN_LEG: check6
+      BOS_CHAIN_STARTED: ${{ needs.chain_check5.outputs.chain_started }}
+      BOS_CHECK_FROM: ${{ needs.chain_check5.outputs.check_from }}
+      BOS_HASH_FROM: ${{ needs.chain_check5.outputs.hash_from }}
+      BOS_EXPORT_SHA256: ${{ needs.chain_export.outputs.export_sha256 }}
+      BOS_CHALLENGE_SHA256: ${{ needs.chain_export.outputs.challenge_sha256 }}
+    outputs:
+      check_from: ${{ steps.leg.outputs.check_from }}
+      hash_from: ${{ steps.leg.outputs.hash_from }}
+      next: ${{ steps.leg.outputs.next }}
+      chain_started: ${{ steps.leg.outputs.chain_started }}
+      leg_sha256: ${{ steps.leg.outputs.leg_sha256 }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: direct-requests-${{ github.run_id }}-${{ github.run_attempt }}
+          path: requests
+      - run: python3 scripts/submissions.py materialize
+      # The tests run without the job's BOS_SPLIT (see the build job).
+      - env:
+          BOS_SPLIT: ''
+        run: python3 -m unittest discover -s tests -v
+      - id: prepare
+        run: python3 scripts/verifier.py prepare
+      - timeout-minutes: 45
+        run: python3 scripts/verifier.py setup
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: chain-export-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}
+          path: export-artifact
+      - run: python3 scripts/chain.py check
+      - id: leg
+        if: always()
+        run: python3 scripts/chain.py leg
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: chain-leg-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-check6
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 90
   chain_final:
-    needs: [chain_build1, chain_build2, chain_build3, chain_build4, chain_export, chain_check1, chain_check2, chain_check3, chain_check4]
+    needs: [chain_build1, chain_build2, chain_build3, chain_build4, chain_export, chain_check1, chain_check2, chain_check3, chain_check4,
+            chain_check5, chain_check6]
     if: ${{ always() && inputs.chain && inputs.route == 'issue' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30

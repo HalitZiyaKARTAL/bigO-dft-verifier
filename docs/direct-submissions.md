@@ -11,6 +11,13 @@ The issue form has exactly four fields, in this order: Problem, Repository
 URL, Commit SHA, Bound. `scripts/submissions.py` accepts only the exact generated
 headings and one-line values. Unknown, duplicate, missing, multiline, or prose
 fields fail validation. Bound strings must already be reduced exact rationals.
+On dft, a Bound can also be a rate `sqrtloglog:C` (Nil, Ask 97536155, 2026-12-02),
+such as `sqrtloglog:168/25`: one program with work O(n sqrt(log n) e^{C sqrt(log log n)}).
+C is a positive integer or a reduced fraction p/q. The row has score 1/2 with
+relation strict-upper-bound. Its gate key adds C rounded up to 4 decimals (Nil, Ask
+4e460e8c): an attained 1/2 ranks first, then the rate rows (a smaller rounded C first),
+then an open 1/2 with no C. An equal rounded C is a tie. The record snapshot gives
+`rate_constant`, the rounded C of its leaders, when they have one.
 The parser always selects `Race.bound`; users cannot select a toolchain,
 challenge, theorem, dependency, author credit, or verification policy.
 
@@ -65,7 +72,7 @@ interrupted admission without an automatic retry loop.
 
 ### Requeue after a failure on our side
 
-When a check ended in `timeout`, `setup_failed` or `chain_stopped` because of our own profile, runner or tooling (verifier#208: one job ran out
+When a check ended in `timeout`, `setup_failed` or `chain_stopped`, or with no final receipt, because of our own profile, runner or tooling (verifier#208: one job ran out
 of time, fixed by the split build), a maintainer starts the workflow `Verify direct submissions` by hand on the default branch with
 `requeue_issue` (the issue number) and `requeue_reason` (1 to 200 printable ASCII characters). That run does nothing else: it takes the
 lease (it is refused while a proof run holds it) and removes the one admission record of that version of the issue, so that the next scan
@@ -81,7 +88,10 @@ admits it again. It is refused, with nothing changed, unless all of these hold:
   complete are verdicts or other results and are never requeued. One more case, for the requeue only (verifier#226): the Lean kernel and the
   axiom audit passed and the advisory nanoda check ended in a stack overflow (`verdicts.nanoda_stack_candidate`, then Rust's overflow abort in
   the last nanoda attempt of the run's `nanoda.log`) on a stack smaller than the largest; the rerun starts nanoda with a larger stack
-  (decision `nanoda_stack`). And that run used another verifier commit than this one (our code changed since);
+  (decision `nanoda_stack`). Or, for the requeue only (verifier#334): the run attempt is completed and has no final receipt artifact at
+  all, because its runner was lost or it was cancelled before the final upload; it gave no result, so it counts as unrun (decision
+  `no_final_receipt`). An expired final receipt is refused: its result is unknown. And that run used another verifier commit than this one
+  (our code changed since);
 - the issue was not requeued before at this verifier commit: the lease tree keeps `requeued/<issue>-<commit>.json` with the issue, the old run
   and its decision, both verifier commits, the reason, the account and the run.
 
@@ -183,6 +193,14 @@ It contains `direct-submission.json`, schema version 1:
   for memory (`systemd_result` `oom-kill`) always has the warning "out-of-memory kill", whatever its ratios, because the
   no-cache peak is a 1-second sample and can miss the last climb. The peaks are samples. The job summary
   repeats the warnings (tasks c46608b8, 393f7f42).
+  The Lean unit (`kernels.lean` and each of its `attempts`) also has `process_phases`: for each process name in the
+  unit (at most 16; for example `lean4export` for the export and `comparator` for the kernel replay), the first and
+  the last 1-second sample that saw it (`first_seconds`, `last_seconds`, from the unit start), the unit's
+  `memory.peak` and swap peak so far at those two samples, and the number of processes. The peak so far when
+  `lean4export` was last seen is the peak of the build and the export; a higher final peak comes from the replay.
+  The sampler reads process names, not the log, because a printed line can wait in a buffer (task 8a7e3fa9).
+  A submission can name its own processes, so `process_phases` is a measurement for the maintainers, never
+  evidence: no verdict and no site import reads it.
 - `record_gate`: the snapshot of the best Lean Verified row (or the end of the profile range) used for the admission-to-run check.
 
 The importer independently binds repository, approved verifier revision, workflow

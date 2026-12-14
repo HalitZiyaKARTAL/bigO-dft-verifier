@@ -39,7 +39,11 @@ class CapTests(unittest.TestCase):
         self.assertEqual(chain.caps({}), {'max_build_jobs': 1, 'max_check_jobs': 1, 'max_hours': 30, 'segment_parts': 0})
         self.assertEqual(chain.caps({'chain': {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5}}),
                          {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5})
+        # Six check jobs (check1..check6, Lead 2026-12-02): 7 parts at most, the export job and six check jobs.
+        self.assertEqual(len(chain.CHECK_LEGS), 6)
+        self.assertEqual(chain.caps({'chain': {'max_check_jobs': 6, 'segment_parts': 7}})['segment_parts'], 7)
         for bad in [{'max_build_jobs': 5}, {'max_check_jobs': 0}, {'max_hours': 31}, {'max_hours': 2.5},
+                    {'max_check_jobs': 7}, {'max_check_jobs': 6, 'segment_parts': 8}, {'max_check_jobs': 5, 'segment_parts': 7},
                     {'max_build_jobs': '2'}, {'max_build_jobs': True}, {'other': 1}, [],
                     {'segment_parts': 6}, {'segment_parts': -1}, {'segment_parts': True}, {'segment_parts': '3'},
                     {'segment_parts': 3}, {'max_check_jobs': 2, 'segment_parts': 4}]:
@@ -101,6 +105,16 @@ class CoverageTests(unittest.TestCase):
         killed = {'export_sha256': SHA, 'from': 100, 'status': 'incomplete', 'reason': 'out_of_memory'}
         self.assertEqual(chain.coverage([seg(0, 100), killed], SHA), {'status': 'incomplete', 'reason': 'out_of_memory'})
         self.assertEqual(chain.coverage([], SHA), {'status': 'incomplete', 'reason': 'check_chain_cap'})
+        # Seven segments (the export job and check1..check6) cover a walk; six that stop do not.
+        walk = [seg(100 * k, 100 * (k + 1)) for k in range(6)] + [seg(600, 700, 'passed')]
+        self.assertEqual(chain.coverage(walk, SHA), {'status': 'passed', 'reason': 'segmented_comparator_acceptance',
+                                                     'declarations': 700, 'segments': 7})
+        self.assertEqual(chain.coverage(walk[:6], SHA), {'status': 'incomplete', 'reason': 'check_chain_cap'})
+        # Catalan (5 parts, 6 check jobs): export and check1..check3 stop at the part ends, check4 and check5 stop at
+        # their job deadline (short), and check6 ends the walk.
+        tail = [seg(0, 200), seg(200, 400), seg(400, 600), seg(600, 800), seg(800, 850), seg(850, 900), seg(900, 1000, 'passed')]
+        self.assertEqual(chain.coverage(tail, SHA), {'status': 'passed', 'reason': 'segmented_comparator_acceptance',
+                                                     'declarations': 1000, 'segments': 7})
 
 
 class LegBase(unittest.TestCase):
@@ -214,6 +228,19 @@ class CheckLegTests(LegBase):
         not_run = {'export_sha256': SHA, 'from': 0, 'status': 'not_run', 'expected_hash_from': H0}
         out, _ = self.leg('export', self.data(not_run))
         self.assertEqual((out['next'], out['check_from'], out['hash_from']), ('true', '0', H0))
+
+    def test_six_check_jobs(self):
+        # The Catalan caps: 6 check jobs, 5 parts. A segment that stopped (part end or job deadline) gives the next job.
+        self.profile = {'runner': 'github-chain', 'chain': {'max_build_jobs': 4, 'max_check_jobs': 6, 'max_hours': 30, 'segment_parts': 5}}
+        for k, name in enumerate(chain.CHECK_LEGS[:-1], 1):
+            out, _ = self.leg(name, self.data(seg(100 * k, 100 * (k + 1))))
+            self.assertEqual((name, out['next'], out['check_from']), (name, 'true', str(100 * (k + 1))))
+        out, state = self.leg('check6', self.data(seg(600, 700)))
+        self.assertEqual((out['next'], state['outcome']), ('false', {'status': 'incomplete', 'reason': 'check_chain_cap'}))
+        # A profile with four check jobs (3-SAT) still ends at check4.
+        self.profile = {'runner': 'github-chain', 'chain': {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5}}
+        out, state = self.leg('check4', self.data(seg(400, 500)))
+        self.assertEqual((out['next'], state['outcome']), ('false', {'status': 'incomplete', 'reason': 'check_chain_cap'}))
 
     def test_no_next_after_the_end_or_a_failure(self):
         for record in [seg(0, 300, 'passed'), seg(0, 10, 'rejected'), dict(seg(0, 100), status='unlinked'),
@@ -404,6 +431,33 @@ class FinalTests(unittest.TestCase):
         # Nothing ran at all: no receipt; finalize writes setup_failed.
         self.setUp()
         self.assertIsNone(self.final())
+
+    def test_a_setup_failure_in_the_first_job_ends_as_setup_failed(self):
+        # verifier#349, 2026-12-12: prepare raised "Lean source input exceeds 150 MB" in build1. The final receipt said
+        # build_not_run, so the issue read "the receipt does not match the request" and stayed open.
+        leg = {'schema_version': 1, 'status': 'preparing', 'request': {'commit': 'c' * 40}, 'theorem_names': ['Race.bound'],
+               'error': 'Lean source input exceeds 150 MB', 'kernels': {'lean': {'status': 'not_started'}},
+               'chain_leg': {'build': 'stop', 'outcome': {'status': 'incomplete', 'reason': 'build_not_run'}}}
+        self.put('build1', leg, result='failure', gate={'status': 'proceed'})
+        data = self.final()
+        self.assertEqual((data['status'], data['error']), ('setup_failed', 'Lean source input exceeds 150 MB'))
+        self.assertNotIn('chain_leg', data)
+        self.assertTrue(verdicts.deterministic_setup_failure(data))
+        self.assertEqual(verdicts.reason_line(data, 'statement_or_request_mismatch'),
+                         'Reason: the Lean source of the submission is larger than 150 MB in total.')
+        # A setup error after prepare passed (status prepared, no build) is a setup failure too; it stays open unless listed.
+        self.setUp()
+        self.put('build1', {**leg, 'status': 'prepared', 'error': 'clone failed'}, result='failure')
+        data = self.final()
+        self.assertEqual(data['status'], 'setup_failed')
+        self.assertFalse(verdicts.deterministic_setup_failure(data))
+        # An error after a build ran is not a setup failure: the build outcome stands.
+        self.setUp()
+        self.put('build1', {**leg, 'status': 'prepared', 'build': {'attempts': [{'lake_jobs': 1}]},
+                            'chain_leg': {'build': 'stop', 'outcome': {'status': 'incomplete', 'reason': 'disk_limit'}}})
+        data = self.final()
+        self.assertEqual((data['status'], data['kernels']['lean']['reason']), ('not_verified', 'disk_limit'))
+        self.assertNotIn('error', data)
 
     def test_a_gate_file_that_does_not_match_its_pin_is_not_copied(self):
         self.put('build1', {'schema_version': 1, 'status': 'setup_failed', 'steps': [], 'kernels': {}},
@@ -704,7 +758,7 @@ class ExportAndSegmentTests(unittest.TestCase):
 class AdmissionTests(unittest.TestCase):
     def test_only_the_chain_reason_is_new(self):
         source = (ROOT / 'scripts/verdicts.py').read_text()
-        self.assertIn("'total_deadline', 'not_run_chain']", source)
+        self.assertIn("'total_deadline', 'not_run_chain', 'not_run_profile']", source)
         for reason in ['build_chain_cap', 'check_chain_cap', 'chain_coverage']:
             self.assertIn(reason, verdicts.KERNEL_REASONS)
 
@@ -754,12 +808,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(self.jobs['chain_export']['needs'], ['chain_' + n for n in chain.BUILD_LEGS])
         self.assertIn("needs.chain_build4.outputs.done == 'true'", self.jobs['chain_export']['if'])
         self.assertEqual(self.jobs['chain_check1']['needs'], 'chain_export')
-        for k in range(1, 4):
+        for k in range(1, len(chain.CHECK_LEGS)):
             prev = 'chain_' + chain.CHECK_LEGS[k - 1]
             job = self.jobs['chain_' + chain.CHECK_LEGS[k]]
             self.assertEqual(job['needs'], ['chain_export', prev])
             self.assertEqual(job['env']['BOS_CHECK_FROM'], f'${{{{ needs.{prev}.outputs.check_from }}}}')
             self.assertEqual(job['env']['BOS_EXPORT_SHA256'], '${{ needs.chain_export.outputs.export_sha256 }}')
+            self.assertEqual(job['if'], f"${{{{ !cancelled() && needs.{prev}.outputs.next == 'true' }}}}")
+            self.assertEqual(job['env']['BOS_HASH_FROM'], f'${{{{ needs.{prev}.outputs.hash_from }}}}')
+            self.assertEqual(job['env']['BOS_CHAIN_STARTED'], f'${{{{ needs.{prev}.outputs.chain_started }}}}')
+            self.assertEqual(job['env']['BOS_CHALLENGE_SHA256'], '${{ needs.chain_export.outputs.challenge_sha256 }}')
         self.assertEqual(self.jobs['chain_final']['needs'], names[:-1])
         self.assertEqual(self.jobs['chain_final']['if'], "${{ always() && inputs.chain && inputs.route == 'issue' }}")
 
@@ -837,7 +895,7 @@ class ChainProfileTests(unittest.TestCase):
         for bad, req in [({'lean_toolchain': 'leanprover/lean4:v4.33.1'}, request),
                          ({}, {'lean_toolchain': 'leanprover/lean4:v4.35.0'}),
                          ({'tools_file': 'profiles/tools.json'}, request), ({'tools_file': None}, request),
-                         ({'chain': {'max_hours': 31}}, request), ({'chain': {'max_check_jobs': 5}}, request)]:
+                         ({'chain': {'max_hours': 31}}, request), ({'chain': {'max_check_jobs': 7}}, request)]:
             profile = {k: x for k, x in {**good, **bad}.items() if x is not None}
             with self.subTest(bad=bad, request=req), self.assertRaises(ValueError):
                 v.check_chain_profile(profile, req)

@@ -62,7 +62,7 @@ class ProfileTests(unittest.TestCase):
         # Opened on 2026-11-07 after its smoke (run 42305726764, issue #172) and the refused control and mutations.
         self.assertNotIn('prime-gaps', s.CLOSED)
         form = (ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text()
-        self.assertIn('heilbronn-triangle, directed-sssp, prime-gaps, 3sat]', form)
+        self.assertIn('heilbronn-triangle, directed-sssp, prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros, contingency-tables]', form)
         self.assertEqual(s.board_line('prime-gaps'), 'Bounded prime gaps board: https://bigospeedrun.com/other/prime-gaps')
         self.assertIn('prime-gaps', s.OTHER)
 
@@ -92,11 +92,17 @@ class ProfileTests(unittest.TestCase):
             v.source_root_options(dict(PROFILE, source_lean_options={'maxHeartbeats': 0}))
 
     def test_no_other_profile_has_root_options_or_data_files(self):
-        # Lead, 2026-11-06: both are for prime-gaps only.
+        # Lead, 2026-11-06: both are for prime-gaps only. Lead, 2026-12-04: unit-distance-grid is the second profile
+        # with root options (autoImplicit = true, the default of the author's lakefile); it has no data files.
+        # Lead, 2026-12-05: matroid-prophet is the third (the same default in the author's lakefile); no data files.
+        # Lead, 2026-12-09: critical-line-zeros is the fourth (autoImplicit = true of the author's Submission library, and
+        # maxSynthPendingDepth = 3 of the author's GRH library); no data files.
         profiles = json.loads((ROOT / 'profiles/direct.json').read_text())
         profiles.update({p.name: json.loads(p.read_text()) for p in (ROOT / 'profiles').glob('*.json') if p.name != 'direct.json'})
         holders = {name for name, p in profiles.items() if isinstance(p, dict) and ({'source_lean_options', 'source_data_suffixes'} & set(p))}
-        self.assertEqual(holders, {'prime-gaps'})
+        self.assertEqual(holders, {'prime-gaps', 'unit-distance-grid', 'matroid-prophet', 'critical-line-zeros'})
+        data_holders = {name for name, p in profiles.items() if isinstance(p, dict) and 'source_data_suffixes' in p}
+        self.assertEqual(data_holders, {'prime-gaps'})
 
     def test_only_reviewed_data_suffixes(self):
         self.assertEqual(v.data_suffixes(PROFILE), {'.json'})

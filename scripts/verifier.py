@@ -191,7 +191,16 @@ def chain_targets(profile, chains, split):
 # The Lean options that a solution dependency, or a profile for its submission roots (source_lean_options), may set:
 # those of a reviewed upstream build (eth, integer factoring; maxSynthPendingDepth = 3 of Axiom Math's PrimeGapsLib,
 # 2026-11-06). A new option needs review; Comparator and nanoda re-check every exported term in any case.
-LEAN_OPTION_NAMES = {'autoImplicit', 'relaxedAutoImplicit', 'exponentiation.threshold', 'pp.unicode.fun', 'maxSynthPendingDepth'}
+LEAN_OPTION_NAMES = {'autoImplicit', 'relaxedAutoImplicit', 'exponentiation.threshold', 'pp.unicode.fun',
+                     'maxSynthPendingDepth', 'maxHeartbeats'}
+# An option whose value must stay inside a reviewed range (Lead, 2026-12-14, verifier #327). maxHeartbeats is an
+# elaboration resource limit, not a soundness option: Comparator, the kernel replay and the axiom audit are
+# unchanged by it, and the job deadline still bounds the real cost. The GRH proof that an integer-factoring
+# submission imports sets 4000000 in its own lakefile and sets it in none of its 803 files, so a dependency must be
+# able to keep its upstream value. 0 means "no limit" in Lean and is refused; the cap is the reviewed maximum.
+# A profile's value must EQUAL the value in the dependency's own upstream lakefile (4000000 for the GRH package); the
+# cap is the ceiling of the reviewed range, not a licence to raise a budget. A bounded option takes no boolean.
+LEAN_OPTION_BOUNDS = {'maxHeartbeats': (1, 8_000_000)}
 # A data file that a profile admits in the submission roots (source_data_suffixes): a regular file read by the
 # submission's own build code (the prime gaps certificate JSON that Axiom Math's PrimeGapsCert reads with
 # IO.FS.readFile), never built or run. Each path part is an ordinary name; the size cap is per file.
@@ -208,9 +217,14 @@ def lean_options(options):
     for name, value in sorted(options.items()):
         if not isinstance(name, str) or name not in LEAN_OPTION_NAMES:
             raise ValueError('Lean option name is not in LEAN_OPTION_NAMES')
+        if isinstance(value, bool) and name in LEAN_OPTION_BOUNDS:
+            raise ValueError('a bounded Lean option takes an integer inside its reviewed range, not a boolean')
         if isinstance(value, bool):
             lines += f'{name} = {"true" if value else "false"}\n'
         elif type(value) is int and value >= 0:
+            low, high = LEAN_OPTION_BOUNDS.get(name, (0, None))
+            if value < low or (high is not None and value > high):
+                raise ValueError('Lean option value is outside its reviewed range')
             lines += f'{name} = {value}\n'
         else:
             raise ValueError('a Lean option value must be a boolean or a non-negative integer')
@@ -308,6 +322,8 @@ def prepare():
     if 'nanoda_threads_start' in profile and (type(profile['nanoda_threads_start']) is not int
                                               or profile['nanoda_threads_start'] not in NANODA_THREADS):
         raise ValueError('nanoda_threads_start must be one of the nanoda thread counts')
+    check_large_check_swap(profile)
+    check_nanoda_profile(profile)
     check_chain_profile(profile, request)
     WORK.mkdir(parents=True, exist_ok=False)
     (WORK / 'control').mkdir(); (WORK / 'tools').mkdir()
@@ -679,12 +695,53 @@ def kernel_swap_limit(kernel):
     lean, in a split run only: the build is done in job 1, and the builtin replay of one large declaration can pass
     the 14G cap (task b1457f08, verifier#187: one declaration took RSS to 11.6 GB, unit peak 13.2 GB, 0.3 GB swap).
     Builds keep no swap, so an oom-kill during a build still restarts it with fewer Lake workers."""
-    if kernel == 'nanoda' or (kernel == 'lean' and os.environ.get('BOS_SPLIT') == 'true'):
+    split = os.environ.get('BOS_SPLIT') == 'true'
+    # A split profile with large_check_swap (critical-line zeros, verifier#264 smoke v2, run 48396510876: the Lean unit
+    # peaked at 14.8 GB RAM with the 16 GiB swap full and was oom-killed at 598 s; nanoda too, at 4, 2 and 1 threads):
+    # the check job's lean and nanoda units get a chain unit's swap, sized from the free disk.
+    if split and kernel in ['lean', 'nanoda'] and large_check_swap():
+        return chain_swap_bytes()
+    if kernel == 'nanoda' or (kernel == 'lean' and split):
         return SWAP_BYTES
     # A chain (chain.py): the export unit holds the whole export in memory, and a check unit replays it.
     if kernel in ['export', 'check']:
         return chain_swap_bytes()
     return 0
+
+
+def check_large_check_swap(profile):
+    """prepare refuses a large_check_swap that is not true, or on a profile that does not run split."""
+    if 'large_check_swap' in profile and (profile['large_check_swap'] is not True or profile.get('runner') != 'github-split'):
+        raise ValueError('large_check_swap must be true, and only on a github-split profile')
+
+
+def large_check_swap():
+    """True when this job's profile (a reviewed file, saved in the receipt by prepare) sets large_check_swap."""
+    try:
+        profile = receipt().get('profile')
+    except (OSError, ValueError):
+        return False
+    return isinstance(profile, dict) and profile.get('large_check_swap') is True
+
+
+# Task 8a7e3fa9 (Lead, 2026-12-13): a profile with "nanoda": false runs no nanoda pass. Only critical-line zeros has it:
+# its nanoda needed 15 GB RAM and 27-35 GB swap at 4, 2 and 1 threads alike (verifier#271 smoke v2, run 48396510876; #348,
+# run 49024319793: cut by the check job's deadline after 128 min), and it slowed the Lean check that shares the job. A
+# nanoda that does not run never stops Lean Verified (as a chain, which runs none: not_run_chain); the receipt says
+# nanoda incomplete (not_run_profile).
+NANODA_OFF = {'status': 'incomplete', 'reason': 'not_run_profile'}
+
+
+def check_nanoda_profile(profile):
+    """prepare refuses a nanoda key that is not false: the key can only turn the advisory nanoda pass off."""
+    if 'nanoda' in profile and profile['nanoda'] is not False:
+        raise ValueError('nanoda must be false when a profile sets it')
+
+
+def nanoda_off(data):
+    """True when the receipt's profile (a reviewed file, saved in the receipt by prepare) sets nanoda false."""
+    profile = data.get('profile')
+    return isinstance(profile, dict) and profile.get('nanoda') is False
 
 
 def chain_swap_bytes():
@@ -779,6 +836,43 @@ def nocache_bytes(stat_text):
     return sum(fields.values()) if 'anon' in fields else None
 
 
+# Task 8a7e3fa9 step 2 (critical-line zeros): a unit has one memory peak, so a receipt cannot say whether the export
+# (lean4export) or Comparator's kernel replay holds the peak of the Lean unit. In the Lean unit, the sampler notes for
+# each process name when it was first and last seen, and the unit's peaks so far at those two samples. It reads the
+# process names, not the log: a line that the unit prints can stay in a buffer until the process ends. A submission can
+# name its own processes (for example lean4export): process_phases is a measurement for us, never evidence, and no
+# verdict reads it.
+PHASE_NAMES_MAX = 16
+
+
+def sample_processes(procs, seconds, peak, swap_peak, phases, proc_root=Path('/proc')):
+    """Adds this sample to phases ({name: record}) from the unit's cgroup.procs. At most PHASE_NAMES_MAX names."""
+    try:
+        pids = procs.read_text().split()
+    except (FileNotFoundError, OSError):
+        return
+    for pid in pids:
+        try:
+            raw = (proc_root / pid / 'comm').read_bytes()
+        except (FileNotFoundError, OSError):
+            continue
+        # A submission process can set its own name: printable ASCII only, at most 16 characters.
+        name = ''.join(c if c.isascii() and c.isprintable() else '?' for c in raw.decode('utf-8', 'replace').strip())[:16]
+        if name not in phases:
+            if len(phases) >= PHASE_NAMES_MAX:
+                continue
+            phases[name] = {'first_seconds': round(seconds, 1), 'first_peak_cgroup_bytes': peak,
+                            'first_peak_swap_bytes': swap_peak, 'pids': set()}
+        phases[name].update(last_seconds=round(seconds, 1), last_peak_cgroup_bytes=peak, last_peak_swap_bytes=swap_peak)
+        phases[name]['pids'].add(pid)
+
+
+def process_phases(phases):
+    """The receipt form of phases: the number of processes in place of their ids."""
+    return {name: {**{k: v for k, v in record.items() if k != 'pids'}, 'processes': len(record['pids'])}
+            for name, record in phases.items()}
+
+
 def launch_github(kernel, command_args, deadline, log_mode='w'):
     """One systemd-run unit per stage with its own caps; returns exit code, unit result, guard stop, start, usage."""
     swap_limit = kernel_swap_limit(kernel)
@@ -801,7 +895,7 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             '--property=RuntimeMaxSec=' + str(remaining), '--property=TasksMax=' + str(TASKS_MAX), *command_args]
     print(f'{kernel}: isolated check started', flush=True)
     start, peak, swap_peak, tasks_peak, guard_stop = time.monotonic(), 0, 0, 0, None
-    nocache_peak = None
+    nocache_peak, phases = None, {}
     with (ART / f'{kernel}.log').open(log_mode) as log:
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         while proc.poll() is None:
@@ -817,6 +911,11 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             for name in ['pids.peak', 'pids.current']:
                 try: tasks_peak = max(tasks_peak, int(memory.with_name(name).read_text()))
                 except (FileNotFoundError, ValueError): pass
+            if kernel == 'lean':
+                try:  # a measurement only: no error in it may stop this loop and its disk guard
+                    sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
+                except Exception:
+                    pass
             if shutil.disk_usage(WORK).free < 1024**3:
                 guard_stop = 'disk space below 1 GiB'
                 subprocess.run(['sudo', 'systemctl', 'stop', unit], check=False, stdout=log, stderr=log)
@@ -829,6 +928,8 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
              'sampled_peak_tasks': tasks_peak, 'tasks_limit': TASKS_MAX}
     if nocache_peak is not None:
         usage['sampled_peak_nocache_bytes'] = nocache_peak
+    if phases:
+        usage['process_phases'] = process_phases(phases)
     return code, systemd_result, guard_stop, start, usage
 
 
@@ -838,6 +939,8 @@ def verify(kernels=None):
     deadline = receipt()['started_unix'] + DEADLINE_SECONDS
     for kernel in kernels or ['lean', 'audit', 'nanoda']:
         data = receipt()
+        if kernel == 'nanoda' and nanoda_off(data):
+            data['kernels']['nanoda'] = dict(NANODA_OFF); save(data); continue
         if time.time() >= deadline:
             data['status'] = 'timeout'
             if kernel == 'nanoda':
@@ -1246,13 +1349,17 @@ def verify_lean():
     verify(['lean', 'audit'])
     data = receipt()
     data['verification_stage'] = 'lean'
-    data['kernels']['nanoda'] = {'status': 'pending', 'reason': 'advisory_queued'}
+    data['kernels']['nanoda'] = dict(NANODA_OFF) if nanoda_off(data) else {'status': 'pending', 'reason': 'advisory_queued'}
     save(data)
 
 
 def verify_nanoda():
-    verify(['nanoda'])
-    data = receipt()
+    if nanoda_off(receipt()):
+        data = receipt()
+        data['kernels']['nanoda'] = dict(NANODA_OFF)
+    else:
+        verify(['nanoda'])
+        data = receipt()
     data['verification_stage'] = 'final'
     save(data)
 

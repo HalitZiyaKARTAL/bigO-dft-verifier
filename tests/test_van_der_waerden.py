@@ -1,7 +1,13 @@
 """Van der Waerden numbers: the closed maintainer profile for OpenAI's own solution (Lead, 2026-11-06, task 55f01df6).
 OpenAI's lean/ComparatorChallenges/QuantitativeVanDerWaerden.lean at 1581d4cb, byte for byte, with one target,
 OAI.QuantitativeVanDerWaerden.uniform_lower_bound (W_r(k) > k^{k floor(log2 r)/100000}), on our default pins (Lean v4.34.1,
-Mathlib d13f23b7), which are also theirs. Closed: only a maintainer dispatch of verify.yml runs it."""
+Mathlib d13f23b7), which are also theirs. Closed: only a maintainer dispatch of verify.yml runs it.
+
+The direct route of the board (verifier #259, Lead 2026-12-08) has its own trusted statement,
+challenges/other-van-der-waerden/Statement.lean: the same definitions, byte for byte, with the coefficient as a
+parameter (BigOSpeedrun.VanDerWaerden.Bound) and without OpenAI's theorem, whose proof there is `sorry`.
+DirectRouteTests below is the standing check that both parts still match the pinned upstream file."""
+from fractions import Fraction
 import hashlib
 import json
 import os
@@ -12,7 +18,13 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import submissions as s
 import verifier as v
+
+
+def body(bound='47/400'):
+    return ('### Problem\n\nvan-der-waerden\n\n### Repository URL\n\nhttps://github.com/mvp593/math\n\n'
+            f'### Commit SHA\n\n{"a" * 40}\n\n### Bound\n\n{bound}\n')
 
 PROFILE = json.loads((v.ROOT / 'profiles/van-der-waerden.json').read_text())
 PROVENANCE = json.loads((v.ROOT / 'challenges/van-der-waerden/provenance.json').read_text())
@@ -82,8 +94,11 @@ class RequestTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'theorem_names'):
                 v.validate_request(dict(REQUEST, theorem_names=name))
 
-    def test_closed_to_issues_and_prs(self):
-        self.assertNotIn('van-der-waerden', json.loads((v.ROOT / 'profiles/direct.json').read_text()))
+    def test_the_maintainer_profile_is_not_the_direct_profile(self):
+        # The direct profile has its own statement file and the Race.bound target; this one stays maintainer-only.
+        direct = json.loads((v.ROOT / 'profiles/direct.json').read_text())['van-der-waerden']
+        self.assertNotEqual(direct['challenge_file'], PROFILE['challenge_file'])
+        self.assertEqual(direct['theorem_names'], ['Race.bound'])
 
 
 class PrepareTests(unittest.TestCase):
@@ -122,6 +137,107 @@ class PrepareTests(unittest.TestCase):
                 control = json.loads((root / 'work/control/lean.json').read_text())
                 self.assertEqual((control['challenge_module'], control['solution_module'], control['theorem_names']),
                                  ('VerifierChallenge', 'OAI.Combinatorics.ProgressionColoring.Main', [TARGET]))
+
+
+DIRECT = json.loads((v.ROOT / 'profiles/direct.json').read_text())['van-der-waerden']
+DIRECT_FOLDER = v.ROOT / 'challenges/other-van-der-waerden'
+DIRECT_PROVENANCE = json.loads((DIRECT_FOLDER / 'provenance.json').read_text())
+# The definitions of the upstream file: everything up to and including the `open Filter` line after W.
+UPSTREAM = (FOLDER / 'Challenge.lean').read_text()
+DEFINITIONS = UPSTREAM[:UPSTREAM.index('open Filter\n') + len('open Filter\n')]
+# The right-hand side of OpenAI's theorem, which Validation.lean's control copies.
+PUBLISHED = UPSTREAM[UPSTREAM.index('theorem uniform_lower_bound :') + len('theorem uniform_lower_bound :'):UPSTREAM.index(':= by')]
+
+
+class DirectRouteTests(unittest.TestCase):
+    """Reviewer, 2026-12-06, item (b): a standing check, not a one-time read. The upstream file is in this repository
+    byte for byte (FrozenFilesTests pins it to openai/math 1581d4cb), so no network is needed: an edit of our statement,
+    of the control, or a new upstream pin that moves either, fails here."""
+
+    def test_the_definitions_are_the_pinned_upstream_definitions(self):
+        statement = (DIRECT_FOLDER / 'Statement.lean').read_text()
+        self.assertTrue(statement.startswith(DEFINITIONS))
+        self.assertEqual(DIRECT_PROVENANCE['commit'], PROFILE['upstream_commit'])
+        self.assertEqual(DIRECT_PROVENANCE['files'][0]['bytes'], len(DEFINITIONS.encode()))
+        self.assertEqual(hashlib.sha256(DEFINITIONS.encode()).hexdigest(), DIRECT_PROVENANCE['files'][0]['part_sha256'])
+        self.assertEqual(hashlib.sha256(UPSTREAM.encode()).hexdigest(), DIRECT_PROVENANCE['files'][0]['original_sha256'])
+
+    def test_the_control_right_hand_side_is_the_published_theorem(self):
+        # bound_iff_challenge is the control to OpenAI's published statement: its right-hand side must stay their text.
+        validation = (DIRECT_FOLDER / 'Validation.lean').read_text()
+        self.assertIn('theorem bound_iff_challenge :\n    Bound (1 / 100000) ↔ ∃ K : ℕ,' + PUBLISHED.split('∃ K : ℕ,', 1)[1].rstrip() + ' := by',
+                      validation)
+        self.assertTrue(validation.startswith('import Statement\n'))
+        self.assertNotIn('sorry', validation)
+        for name in ['bound_iff_challenge', 'bound_mono']:
+            self.assertIn(f'#print axioms BigOSpeedrun.VanDerWaerden.{name}', validation)
+
+    def test_the_trusted_statement_adds_only_the_parameterization(self):
+        statement = (DIRECT_FOLDER / 'Statement.lean').read_text()
+        self.assertEqual(statement[len(DEFINITIONS):].count('def '), 1)
+        self.assertIn('def Bound (c : ℚ) : Prop :=\n  ∃ K : ℕ, ∀ k ≥ K, ∀ r ≥ 2,\n'
+                      '    (k : ℝ) ^ ((c : ℝ) * k * (Nat.log 2 r : ℝ)) < (W r k : ℝ)', statement)
+        # The parameter sits where OpenAI's literal sits: the two inequality lines differ only in the coefficient.
+        ours = next(line for line in statement.splitlines() if '(k : ℝ) ^' in line)
+        theirs = next(line for line in PUBLISHED.splitlines() if '(k : ℝ) ^' in line)
+        self.assertEqual(ours.strip().replace('(c : ℝ)', '(1 / 100000 : ℝ)'), theirs.strip())
+        # No theorem and no `sorry` in the trusted file: a `sorry` would put sorryAx in every submission's audit.
+        self.assertEqual([line for line in statement.splitlines() if line.startswith(('theorem ', 'lemma ', 'example'))], [])
+        self.assertNotIn('sorry', statement)
+        self.assertEqual([line for line in statement.splitlines() if line.startswith('import')], ['import Mathlib'])
+        self.assertNotIn('private', statement)
+        self.assertNotIn('set_option', statement)
+
+    def test_the_direct_profile_pins_that_statement(self):
+        self.assertEqual(DIRECT['challenge_file'], 'challenges/other-van-der-waerden/Statement.lean')
+        self.assertEqual(DIRECT['challenge_sha256'], v.digest(v.ROOT / DIRECT['challenge_file']))
+        self.assertEqual(DIRECT['challenge_sha256'], DIRECT_PROVENANCE['local_sha256'])
+        self.assertEqual((DIRECT['lean_toolchain'], DIRECT['manifest_file'], DIRECT['tools_file']),
+                         ('leanprover/lean4:v4.34.1', 'profiles/lake-manifest.json', 'profiles/tools.json'))
+        self.assertEqual((DIRECT['solution_module'], DIRECT['source_roots']), ('Submission', ['Submission']))
+        self.assertEqual((DIRECT['bound_kind'], DIRECT['maximum']), ('coefficient', '1000'))
+        # OpenAI's lakefile and ours both set autoImplicit = false: the profile keeps the default.
+        self.assertNotIn('source_lean_options', DIRECT)
+        self.assertNotIn('runner', DIRECT)
+
+    def test_the_target_and_the_gates(self):
+        sub = s.parse_body(body())
+        self.assertEqual(sub['bound'], '47/400')
+        source = s.challenge_source(sub)
+        self.assertTrue(source.startswith((DIRECT_FOLDER / 'Statement.lean').read_text()))
+        self.assertTrue(source.endswith('theorem Race.bound : BigOSpeedrun.VanDerWaerden.Bound ((47 : ℚ) / 400) := by\n  sorry\n'))
+        self.assertTrue(s.challenge_source(dict(sub, bound='1/9')).endswith('Bound ((1 : ℚ) / 9) := by\n  sorry\n'))
+        # A larger coefficient is better, and the board has no Lean Verified row yet, so every positive c runs.
+        self.assertIn('van-der-waerden', s.HIGHER)
+        self.assertIn('van-der-waerden', s.OTHER)
+        self.assertEqual(s.range_end('van-der-waerden'), Fraction(0))
+        self.assertEqual(s.bound_digits('van-der-waerden'), 1300)
+        self.assertEqual(s.MODEL_IDS['van-der-waerden'], 'other/van-der-waerden')
+        self.assertEqual(s.BOARDS['van-der-waerden'], ('Van der Waerden numbers', 'other/van-der-waerden'))
+
+    def test_zero_negative_and_unreduced_coefficients_are_refused(self):
+        # Lead and Reviewer, 2026-12-08: c > 0 strictly (Bound 0 is the trivial 1 < W r k), an exact reduced rational,
+        # and no upper gate below the profile range.
+        with self.assertRaisesRegex(ValueError, 'must be positive'):
+            s.parse_body(body('0'))
+        self.assertIn('the trivial 1 < W r k', s.ZERO_NOTE['van-der-waerden'])
+        for bad in ['-1', '-1/8', '0.125', '1/0', '47 / 400']:
+            with self.assertRaisesRegex(ValueError, 'bound must be an integer or a fraction'):
+                s.parse_body(body(bad))
+        for unreduced in ['2/8', '0/1', '94/800']:
+            with self.assertRaisesRegex(ValueError, 'reduced exact rational'):
+                s.parse_body(body(unreduced))
+        with self.assertRaisesRegex(ValueError, 'outside the problem range'):
+            s.parse_body(body('1001'))
+        # The smoke path may read 0 (as Heilbronn), the public form may not.
+        self.assertEqual(s.parse_body(body('47/400'), smoke=True)['bound'], '47/400')
+
+    def test_the_route_is_open_after_its_smoke_passed(self):
+        # Smoke #266 (run 48172588917) passed; M1 #267 (run 48177087186) and M2 #268 (run 48181455306) were refused with
+        # statement_mismatch.
+        self.assertNotIn('van-der-waerden', s.CLOSED)
+        options = (v.ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text().split('options: [')[1].split(']')[0]
+        self.assertIn('van-der-waerden', [name.strip() for name in options.split(',')])
 
 
 if __name__ == '__main__':

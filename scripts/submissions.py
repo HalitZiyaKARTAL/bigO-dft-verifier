@@ -3,6 +3,7 @@
 import argparse
 from fractions import Fraction
 from functools import lru_cache
+import math
 import hashlib
 import json
 import os
@@ -33,11 +34,54 @@ def submission_hash(value):
 # At most 40 digits per integer of a bound (Lead decision, 2026-10-21, issue #35: a reduced 3SUM bound needed 19).
 # A Heilbronn saving with a full proof can be very small (the comparator exponent 1/(100000 K) has a 237-digit
 # denominator), so that problem allows 300 (Lead, 2026-11-03, verifier #105).
-BOUND_DIGITS = {'heilbronn-triangle': 300}
+# A matroid prophet bound is the exact fraction of a full proof (Max Petersen's has 1,264 and 1,274 digits), so that problem
+# allows 1300 (Lead, 2026-12-04, verifier #249). The van der Waerden coefficient of a full proof can be as long
+# (Lead, 2026-12-08, verifier #259): 1300 there too.
+BOUND_DIGITS = {'heilbronn-triangle': 300, 'matroid-prophet': 1300, 'van-der-waerden': 1300}
 
 
 def bound_digits(problem):
     return BOUND_DIGITS.get(problem, 40)
+
+
+# Exact DFT rate rows (Nil, Ask 97536155, 2026-12-02; verifier#237): the bound "sqrtloglog:C" states work
+# O(n sqrt(log n) e^{C sqrt(log log n)}) for one program. That is n log^{1/2+o(1)} n, so the row has score 1/2 with
+# relation strict-upper-bound, and C is a third key: an attained 1/2 > a rate row (a smaller C first) > an open 1/2
+# with no C. C is a positive integer or a reduced fraction p/q, with the digit limit of dft. Only dft accepts it.
+# The key is C rounded up to 4 decimals (Nil, Ask 4e460e8c, 2026-12-02): an equal rounded C is a tie (evidence, then
+# date). The exact C stays in the row and the bound text.
+RATE = 'sqrtloglog:'
+RATE_SCORE = Fraction(1, 2)
+RATE_PLACES = 4
+
+
+def rate_constant(text):
+    """C of a reduced positive rational text, as in "168/25", or ValueError."""
+    digits = bound_digits('dft')
+    if not isinstance(text, str) or not re.fullmatch(rf'[1-9][0-9]{{0,{digits - 1}}}(?:/[1-9][0-9]{{0,{digits - 1}}})?', text) \
+            or str(Fraction(text)) != text:
+        raise ValueError(f'the rate constant C must be a positive integer or a reduced fraction p/q (no decimals), '
+                         f'with at most {digits} digits in each')
+    return Fraction(text)
+
+
+def dft_rate(submission):
+    """C of a dft rate submission ("sqrtloglog:C"), else None."""
+    bound = submission['bound']
+    if submission['problem'] != 'dft' or not isinstance(bound, str) or not bound.startswith(RATE):
+        return None
+    return rate_constant(bound[len(RATE):])
+
+
+def rate_rounded(c):
+    """C rounded up to RATE_PLACES decimals, exact: ceil(C * 10^4) / 10^4."""
+    return Fraction(math.ceil(c * 10 ** RATE_PLACES), 10 ** RATE_PLACES)
+
+
+def rate_key(text):
+    """Third key of a dft row: (1, -C rounded up to 4 decimals) for a rate row (a smaller C is better; max wins on
+    dft), (0, 0) otherwise."""
+    return (0, 0) if text is None else (1, -rate_rounded(rate_constant(text)))
 
 
 # Directed shortest paths (Nil, 2026-11-03): a row says "with at most D(n) edges, the time is O(T(n))". The bound
@@ -159,6 +203,9 @@ def validate_submission(value):
         # Two functions, not one rational (parse_sssp); the text is already the normal form.
         parse_sssp(value['bound'])
         bound, bound_text = None, value['bound']
+    elif dft_rate(value) is not None:
+        # A rate bound "sqrtloglog:C" (RATE); the text is already the normal form.
+        bound, bound_text = None, value['bound']
     else:
         # A digit limit per integer of the bound (bound_digits).
         digits = bound_digits(value['problem'])
@@ -200,14 +247,21 @@ MODEL_IDS = {'dft': 'exact-dft/uniform-exact-arithmetic', '3sum': '3sum/word-ram
              'subset-sum': 'subset-sum/randomized-word-ram', 'snaky': 'other/snaky',
              'heilbronn-triangle': 'other/heilbronn-triangle',
              'directed-sssp': 'directed-sssp/comparison-addition-sparse', 'prime-gaps': 'other/prime-gaps',
-             '3sat': '3sat/randomized-bit-model'}
+             '3sat': '3sat/randomized-bit-model', 'unit-distance-grid': 'other/unit-distance-grid',
+             'matroid-prophet': 'other/matroid-prophet', 'van-der-waerden': 'other/van-der-waerden',
+             'critical-line-zeros': 'other/critical-line-zeros', 'contingency-tables': 'other/contingency-tables'}
 # Other bounds rows with a trusted statement: the record gate reads the row, not a board file.
-OTHER = {'average-sensitivity', 'catalan', 'snaky', 'heilbronn-triangle', 'prime-gaps'}
+OTHER = {'average-sensitivity', 'catalan', 'snaky', 'heilbronn-triangle', 'prime-gaps', 'unit-distance-grid', 'matroid-prophet',
+         'van-der-waerden', 'critical-line-zeros', 'contingency-tables'}
 # Problems whose bound is a whole number (the form refuses a fraction), and what it counts.
-WHOLE = {'snaky': 'Maker moves', 'prime-gaps': 'the gap between consecutive primes'}
+WHOLE = {'snaky': 'Maker moves', 'prime-gaps': 'the gap between consecutive primes',
+         'unit-distance-grid': 'indexed grid edges'}
+# The proposition of each whole-number target (the theorem Race.bound has this type with the bound after it).
+WHOLE_TARGET = {'snaky': 'BigOSpeedrun.Snaky.Bound', 'prime-gaps': 'BigOSpeedrun.PrimeGaps.Bound',
+                'unit-distance-grid': 'GridRefinement.Bound.{0}'}
 # Problems where a larger bound is better (a saving): the gate takes the largest Lean Verified bound, and the weakest
 # bound of the range is 0. On the other problems a smaller bound is better.
-HIGHER = {'dft', 'heilbronn-triangle', '3sat'}
+HIGHER = {'dft', 'heilbronn-triangle', '3sat', 'matroid-prophet', 'van-der-waerden', 'critical-line-zeros'}
 # A profile whose proof route is not open yet: selection skips it, and only the maintainer smoke runs
 # it (smoke.py). Opening is a reviewed change that removes the problem from this set. Average
 # sensitivity opened on 2026-10-23 after its smoke (run 39943626205, issue #48) passed. Catalan opened on
@@ -224,9 +278,31 @@ HIGHER = {'dft', 'heilbronn-triangle', '3sat'}
 # Prime gaps opened on 2026-11-07 (verifier #148) after its smoke (run 42305726764, issue #172, darkhipo's Bound 246
 # proof at 2d44726) passed and its control and five statement mutations were refused (runs 42292994745, 42295113989,
 # 42296539519, 42297912639, 42299387647, 42300560394).
+# Unit-distance final grid (verifier #244) opened on 2026-12-05 after its maintainer smoke on the Submission-layout fixture
+# (smoke.UDG_FIXTURE, commit 1c08d4a) passed (issue #250, run 47439959523) and its mutation was refused at the compare with
+# statement_mismatch on Race.bound (issue #251, run 47442513581).
 # 3-SAT (task 07840cc3, verifier #192) opened on 2026-11-15 after its maintainer smoke passed on the check chain
 # (#195, run 43624031679), its control and m1-m5 were refused at the axiom audit (sorryAx; #196-#201) and m6 and m7
 # were refused at the compare (statement_mismatch; #202 run 43653959573, #203 run 43654809086).
+# Matroid prophet (verifier #249) opened on 2026-12-05 after its maintainer smoke on the Submission-layout fixture
+# (smoke.MP_FIXTURE, commit c1e3afa) passed (issue #252, run 47455108141) and its mutation was refused at the compare with
+# statement_mismatch on Race.bound (issue #253, run 47458301339).
+# Van der Waerden (verifier #259) opened on 2026-12-08 after its maintainer runs on the Submission-layout fixture
+# (smoke.VDW_FIXTURE, commit e3ee6d1: Max Petersen's mvp593/math@3ae1e6e1 unchanged): the smoke passed (issue #266, run
+# 48172588917), M1 (3/25 against the proof of 47/400) was refused at the compare with statement_mismatch on Race.bound
+# (issue #267, run 48177087186), and M2 (a changed Bound definition, 27fec59) was refused with statement_mismatch on
+# BigOSpeedrun.VanDerWaerden.Bound (issue #268, run 48181455306).
+# Zeta zeros on the critical line (verifier #264) opened on 2026-12-10 after its maintainer runs on the Submission-layout
+# fixture (smoke.CLZ_FIXTURE, commit 99c7ec6: Max Petersen's mvp593/math@4983217 unchanged): smoke v3 passed (issue #271,
+# run 48437075506, split, with the large check swap), M1 (20/27 against the proof of 19/27) was refused at the compare with
+# statement_mismatch on Race.bound (issue #272, run 48487267252), and M2 (a changed Bound definition, e7f6e80) was refused with
+# statement_mismatch on BigOSpeedrun.CriticalLineZeros.Bound (issue #273, run 48525775703).
+# Contingency tables (verifier #321; Nil opened the route on 2026-12-12, ask 7deb7b20) opened on 2026-12-14 after its
+# maintainer runs on the Submission-layout fixture (smoke.CT_FIXTURE, commit 5aa1727: Max Petersen's mvp593/math@6f0043b6
+# repacked on our statement): the smoke passed (issue #351, run 49162478646), the control was refused at the axiom audit on
+# sorryAx (issue #352, run 49165763753), M1 (Bound with d ^ 18) was refused with statement_mismatch on
+# BigOSpeedrun.ContingencyTables.Bound (issue #353, run 49168980745), and M2 (idealU d := 5 * d ^ 3 + 0) was refused with
+# statement_mismatch on Math115.IdealOracleScales.idealU (issue #354, run 49173304672).
 CLOSED = set()
 
 
@@ -255,7 +331,26 @@ def form_error(body):
 # A Heilbronn saving must be positive (Lead, 2026-11-03, verifier #105): 0 is the vacuous classical bound, which the
 # statement's own Validation.lean proves (bound_zero). It is a form error. Only the pinned maintainer smoke
 # (smoke.HB_FIXTURE, test_only, never imported) reads a form with 0: its callers pass smoke=True.
-ZERO_REFUSED = {'heilbronn-triangle'}
+ZERO_REFUSED = {'heilbronn-triangle', 'matroid-prophet', 'van-der-waerden', 'critical-line-zeros', 'contingency-tables'}
+# Why 0 is refused, where the Heilbronn sentence would be wrong. A van der Waerden coefficient 0 makes the left side
+# k ^ 0 = 1, so Bound 0 is the trivial 1 < W r k (Lead and Reviewer, 2026-12-08, verifier #259: the gate is c > 0,
+# strictly, and there is no upper gate).
+# A critical-line coefficient 0 makes the left side at most 0 (Lead and Reviewer, 2026-12-09, verifier #264: the gate is
+# 0 < c <= 1, and at least FLOOR; Validation.lean proves bound_zero).
+# A contingency-tables constant 0 is false, not trivial (Validation.lean proves not_bound_zero on a 2-by-2 instance), and a
+# smaller constant is better; the form refuses 0 so that a run is never spent on it (verifier #321).
+ZERO_NOTE = {'van-der-waerden': '0 makes the left side 1, so the claim is the trivial 1 < W r k',
+             'critical-line-zeros': '0 makes the left side at most 0, so the claim needs no proof (bound_zero)',
+             'contingency-tables': 'Bound 0 is false (not_bound_zero), and a smaller constant is better'}
+# A floor below which the form refuses a bound: the board has a Lean Verified row that the record gate cannot read. On the
+# critical-line board that row is Anthropic's H = 3/2 - cot(1/sqrt 2)/sqrt 2 (maintainer binding, run 41966789367), an
+# irrational number, so the row file has no rational claim for other_record (Lead, 2026-12-09, verifier #264: the 10-27 gate
+# rule runs only a bound that matches or beats the best Lean Verified row). No rational equals H, so the rule is c > H. It is
+# checked as c >= FLOOR, with FLOOR = H rounded UP to 15 decimals: H = 0.6725007036794116457... < 0.672500703679412 (margin
+# 3.5e-16, tests/test_critical_line_zeros.py), so every accepted c is above H (Reviewer and Lead, 2026-12-09).
+FLOOR = {'critical-line-zeros': Fraction(672500703679412, 10 ** 15)}
+FLOOR_NOTE = {'critical-line-zeros': "Anthropic's Lean Verified row is H = 3/2 - cot(1/sqrt 2)/sqrt 2 = 0.67250070367941164..., "
+                                      'and a bound must beat it (checked as at least 0.672500703679412)'}
 # A maintainer test issue that an agent opens starts with the agent line that every public comment of an agent of
 # Nil needs (Lead, 2026-11-02). Only the smoke path (smoke=True, then smoke.issue_submission admits only a pinned
 # fixture) removes it; a real submission with this line is still a form error.
@@ -281,7 +376,11 @@ def parse_body(body, smoke=False):
     if value['bound'] != bound:
         raise ValueError('Bound must be a reduced exact rational string')
     if value['problem'] in ZERO_REFUSED and value['bound'] == '0' and not smoke:
-        raise ValueError(f"bound must be positive for {value['problem']}: 0 is the classical bound, already proved")
+        raise ValueError(f"bound must be positive for {value['problem']}: "
+                         + ZERO_NOTE.get(value['problem'], '0 is the classical bound, already proved'))
+    if value['problem'] in FLOOR and Fraction(value['bound']) < FLOOR[value['problem']]:
+        raise ValueError(f"bound must be at least {FLOOR[value['problem']]} for {value['problem']}: "
+                         + FLOOR_NOTE[value['problem']])
     return value
 
 
@@ -351,6 +450,21 @@ def challenge_source(submission):
         args = ' '.join(f'(({e.numerator} : ℚ) / {e.denominator})' for e in parse_sssp(submission['bound']))
         target = f'theorem Race.bound : BigOSpeedrun.DirectedSSSP.Bound {args} := by\n  sorry\n'
         return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
+    rate = dft_rate(submission)
+    if rate is not None:
+        # The statement of the maintainer check of verifier#237 (challenges/dft/Quant237.lean on the branch
+        # measure/dft-quant-237), byte for byte after its comment line, with C = p/q.
+        p, q = rate.as_integer_ratio()
+        target = f'''open OAI.PowerSaving Filter Asymptotics
+
+theorem Race.bound :
+    ∃ order solve W, DFTProgram order solve W ∧
+      (fun n : ℕ => (W n : ℝ)) =O[atTop]
+        (fun n : ℕ => (n : ℝ) * Real.sqrt (Real.log (n : ℝ)) *
+          Real.exp ((({p} : ℝ) / {q}) * Real.sqrt (Real.log (Real.log (n : ℝ))))) := by
+  sorry
+'''
+        return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
     n, d = Fraction(submission['bound']).as_integer_ratio()
     if submission['problem'] == 'dft':
         target = f'''open OAI.PowerSaving Filter Asymptotics
@@ -369,10 +483,17 @@ theorem Race.bound : ∃ order solve W, DFTProgram order solve W ∧
     elif submission['problem'] in WHOLE:
         if d != 1:
             raise ValueError(f"bound must be a whole number of {WHOLE[submission['problem']]} for {submission['problem']}")
-        namespace = 'Snaky' if submission['problem'] == 'snaky' else 'PrimeGaps'
-        target = f'theorem Race.bound : BigOSpeedrun.{namespace}.Bound {n} := by\n  sorry\n'
+        target = f"theorem Race.bound : {WHOLE_TARGET[submission['problem']]} {n} := by\n  sorry\n"
     elif submission['problem'] == 'heilbronn-triangle':
         target = f'theorem Race.bound : BigOSpeedrun.HeilbronnTriangle.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
+    elif submission['problem'] == 'matroid-prophet':
+        target = f'theorem Race.bound : OAI.MatroidProphet.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
+    elif submission['problem'] == 'van-der-waerden':
+        target = f'theorem Race.bound : BigOSpeedrun.VanDerWaerden.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
+    elif submission['problem'] == 'critical-line-zeros':
+        target = f'theorem Race.bound : BigOSpeedrun.CriticalLineZeros.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
+    elif submission['problem'] == 'contingency-tables':
+        target = f'theorem Race.bound : BigOSpeedrun.ContingencyTables.Bound (({n} : ℚ) / {d}) := by\n  sorry\n'
     elif submission['problem'] == '3sat':
         target = f'theorem Race.bound : BigOSpeedrun.ThreeSat.SolvedInTime (({n} : ℚ) / {d}) := by\n  sorry\n'
     else:
@@ -636,11 +757,16 @@ def current_record(problem, issue_url):
                 'data_sha256': hashlib.sha256(raw).hexdigest(),
                 'checked_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')}
     # Mirrors the site comparison (site data/direct_import.py open_rank): exact score
-    # first, and an open endpoint is weaker than an attained value at the same score.
-    key = lambda r: (Fraction(r['score']), open_rank(problem) if r.get('score_relation') == 'strict-upper-bound' else 0)
+    # first, and an open endpoint is weaker than an attained value at the same score. On dft a rate row (RATE) is
+    # better than an open 1/2 with no C, and a smaller C rounded up to 4 decimals is better (rate_key).
+    rate = lambda r: r.get('rate_constant') if problem == 'dft' else None
+    key = lambda r: (Fraction(r['score']), open_rank(problem) if r.get('score_relation') == 'strict-upper-bound' else 0,
+                     rate_key(rate(r)))
     best = (max if problem in HIGHER else min)(records, key=key)
     leaders = [r for r in records if key(r) == key(best)]
-    return {'schema_version': 1, 'score': str(Fraction(best['score'])),
+    # The record gives the rounded C of the leaders (the key), as the site's current_record_gate.
+    extra = {} if rate(best) is None else {'rate_constant': str(-key(best)[2][1])}
+    return {'schema_version': 1, 'score': str(Fraction(best['score'])), **extra,
             'score_relation': best.get('score_relation', 'attained'),
             'leader_ids': sorted(r['id'] for r in leaders),
             'any_lean_verified_at_bound': any(lean_verified(r) for r in leaders),
@@ -690,8 +816,13 @@ def sssp_qualifies(candidate, record):
 def qualifies_for_run(submission, record):
     if submission['problem'] == SSSP:
         return sssp_qualifies(parse_sssp(submission['bound']), record)
-    candidate = (Fraction(submission['bound']), 0)
-    current = (Fraction(record['score']), open_rank(submission['problem']) if record['score_relation'] == 'strict-upper-bound' else 0)
+    rate = dft_rate(submission)
+    if rate is not None:
+        candidate = (RATE_SCORE, open_rank('dft'), (1, -rate_rounded(rate)))
+    else:
+        candidate = (Fraction(submission['bound']), 0, (0, 0))
+    current = (Fraction(record['score']), open_rank(submission['problem']) if record['score_relation'] == 'strict-upper-bound' else 0,
+               rate_key(record.get('rate_constant')) if submission['problem'] == 'dft' else (0, 0))
     if candidate == current:
         # A tie with a Lean Verified leader starts no run; a tie with the baseline (no Lean
         # Verified row yet) does. Missing evidence metadata cannot authorize a costly run.
@@ -707,7 +838,11 @@ BOARDS = {'dft': ('Exact discrete Fourier transform', 'exact-dft'), '3sum': ('3S
           'catalan': ("Catalan's constant", 'other/catalan'), 'subset-sum': ('Subset Sum', 'subset-sum'),
           'snaky': ('Snaky', 'other/snaky'), 'heilbronn-triangle': ('Heilbronn triangle', 'other/heilbronn-triangle'),
           'directed-sssp': ('Directed shortest paths', 'directed-sssp'), 'prime-gaps': ('Bounded prime gaps', 'other/prime-gaps'),
-          '3sat': ('3-SAT', '3sat')}
+          '3sat': ('3-SAT', '3sat'), 'unit-distance-grid': ('Unit-distance final grid', 'other/unit-distance-grid'),
+          'matroid-prophet': ('One-sample matroid prophet inequality', 'other/matroid-prophet'),
+          'van-der-waerden': ('Van der Waerden numbers', 'other/van-der-waerden'),
+          'critical-line-zeros': ('Zeta zeros on the critical line', 'other/critical-line-zeros'),
+          'contingency-tables': ('Contingency-table sampling', 'other/contingency-tables')}
 
 
 def board_line(problem):

@@ -155,6 +155,30 @@ class VerifyPinTests(Base):
         with patch.object(v.shutil, 'disk_usage', return_value=Mock(free=100 * GiB)):
             self.assertEqual(v.kernel_swap_limit('nanoda'), 16 * GiB)
 
+    def test_a_large_check_swap_profile_gives_the_split_check_units_a_chain_swap(self):
+        GiB = 1024**3
+        v.SWAP_DIR.mkdir()
+        data = v.receipt(); data['profile'] = {'runner': 'github-split', 'large_check_swap': True}; v.save(data)
+        with patch.object(v.shutil, 'disk_usage', return_value=Mock(free=100 * GiB)):
+            os.environ['BOS_SPLIT'] = 'true'
+            self.assertEqual([v.kernel_swap_limit(k) for k in ['build', 'lean', 'audit', 'nanoda']], [0, 64 * GiB, 0, 64 * GiB])
+            # A one-job run of the same profile (a PR or maintainer run without the split) keeps the old rule.
+            os.environ['BOS_SPLIT'] = 'false'
+            self.assertEqual([v.kernel_swap_limit(k) for k in ['build', 'lean', 'audit', 'nanoda']], [0, 0, 0, 16 * GiB])
+            # Without the key, or with a value that is not true, a split check keeps SWAP_BYTES.
+            os.environ['BOS_SPLIT'] = 'true'
+            for profile in [{'runner': 'github-split'}, {'runner': 'github-split', 'large_check_swap': 1}, None]:
+                data['profile'] = profile; v.save(data)
+                self.assertEqual([v.kernel_swap_limit(k) for k in ['lean', 'nanoda']], [16 * GiB, 16 * GiB], repr(profile))
+        # prepare refuses the key off a split profile, and any value but true.
+        v.check_large_check_swap({'runner': 'github-split', 'large_check_swap': True})
+        v.check_large_check_swap({'runner': 'github'})
+        for profile in [{'runner': 'github', 'large_check_swap': True}, {'runner': 'github-chain', 'large_check_swap': True},
+                        {'large_check_swap': True}, {'runner': 'github-split', 'large_check_swap': False},
+                        {'runner': 'github-split', 'large_check_swap': 'true'}]:
+            with self.subTest(profile=profile), self.assertRaises(ValueError):
+                v.check_large_check_swap(profile)
+
     def test_a_large_swap_falls_back_to_swap_bytes_and_reuses_the_active_file(self):
         GiB = 1024**3
         allocated = []
@@ -339,6 +363,13 @@ class VerifyPinTests(Base):
         with patch.object(v.time, 'monotonic', lambda: next(clock)):
             self.run_verify(['nanoda'], [(done + overflow, 'exit-code'), (done + ACCEPT, 'success')])
         self.assertEqual(self.stacks, ['256'], 'the first attempt took 30000 s, more than the deadline leaves')
+
+    def test_dft_starts_nanoda_at_2_threads(self):
+        # Task bfb78433 (run 46169957487, verifier#208 rerun): nanoda peaked at 13.86 GB without page cache (92%)
+        # from 4 threads and at 9.46 GB (63%) from 2 threads, 122 vs 134 min.
+        profiles = json.loads((Path(__file__).resolve().parents[1] / 'profiles/direct.json').read_text())
+        self.assertEqual(profiles['dft']['nanoda_threads_start'], 2)
+        self.assertEqual(v.first_nanoda_threads({'profile': profiles['dft']}), 2)
 
     def test_the_profile_can_start_nanoda_at_fewer_threads_and_a_bad_value_starts_at_4(self):
         done = 'VERIFIER source chain 0: exit=0 seconds=9.000\n'

@@ -1,0 +1,396 @@
+{
+  "sources": [
+    {
+      "repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "license": "Apache-2.0"
+    },
+    {
+      "repository": "https://github.com/EcoDataLab/contingency-tables",
+      "commit": "d851f00508840e5182fe5e9328446e65626f6e6b",
+      "license": "Apache-2.0"
+    }
+  ],
+  "files": [
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Model.lean",
+      "original_sha256": "97c51e87779c92b84451fe14e9df423e9bc26832d716db669a88a1c6f778487e",
+      "lines_kept": "6, 16, 18, 20, 22-24, 26-27, 38-41, 43-45, 47-55, 57-58, 80, 82, 84-89, 91-143, 145-148, 150, 152, 154"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/MatroidCounting/CommonBases.lean",
+      "original_sha256": "0e5fa4d146154656ca6f89fad0d255159ca3e895b76b8bc3af731882e28725a9",
+      "lines_kept": "3, 5, 7, 128-129, 131, 4871, 4873-4881, 4883-4884, 4886-4888, 5269, 5271-5288, 5307, 5443-5444, 5461-5462, 5478, 7113, 7185, 7573, 7639, 8943-8944, 9019, 10227, 10388, 10594, 10679, 10846, 11008, 11069, 11438, 11501, 11857, 11892, 12517, 13389, 14717, 14807, 26089, 26091, 26126"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/FactorialSignatures.lean",
+      "original_sha256": "771558a0fd9206079ba087504e341dd93db6ee509878644104c02bebafe6da02",
+      "lines_kept": "3, 15, 17-19, 36, 228, 554, 556"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/BalancedBox.lean",
+      "original_sha256": "07ddb01ee816f869dc0281e7712b5501d49a602dea626931d4fdf59c74ff5d1a",
+      "lines_kept": "3, 13, 15-16, 18, 20, 80, 82"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Rooted/LargePairEnumeration.lean",
+      "original_sha256": "69d4ae13eb8056228b2135e8d8d9d6614431277cd50c2d8bc8075a4c6b14eccb",
+      "lines_kept": "4, 14, 16-17, 19, 121, 123, 125, 164, 166"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/ProductIntegerSignature.lean",
+      "original_sha256": "481a996ec2ceb45f30704983172fdbd0066b1109230f8f0e64d21d8555471dc4",
+      "lines_kept": "4, 15, 17-18, 20, 22-23, 166, 168"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/NestedProductSignature.lean",
+      "original_sha256": "bddee1d5cc75e852cc3096546b01f79d1fc64d29f8f6806e030d8861621dc996",
+      "lines_kept": "3, 14, 16-17, 19, 81-82, 246, 248"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/NestedPenaltyApplication.lean",
+      "original_sha256": "c8d3377e5e60116a46835ab0a58ee05b4cb62f4b3b1334b978289dac8b249150",
+      "lines_kept": "8, 19, 21-23, 25, 27-30, 38-40, 89, 213, 215"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/RowColumnPenalties.lean",
+      "original_sha256": "33945321e8e8a8121f7b8b5ed3dac3c76aa183bccab7b549d6ba86e0a87a0a24",
+      "lines_kept": "4, 15, 17-19, 21, 23, 25, 27-29, 31-33, 35-36, 38, 40-42, 44-48, 50-52, 54-58, 60-64, 66-74, 76-88, 90-96, 98-107, 109-116, 118-130, 132-147, 149-154, 156-221, 223, 225"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PaddedCompletions.lean",
+      "original_sha256": "7a38c3bf97f89412b129160eacc2dba21ef882f19e27132b14761ad55a05f768",
+      "lines_kept": "3, 14, 16-17, 19, 21-22, 24-25, 27-28, 30-31, 33-35, 37-38, 40-42, 44-55, 57-67, 69-79, 81-86, 88-93, 95-119, 121, 123"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalLargeProfiles.lean",
+      "original_sha256": "8ecdaf8c3fd6858bfa53186eb9f94d9ddc2bb51ba1832731e9a3abd6e5b4eb07",
+      "lines_kept": "3, 7, 9-10, 12, 14-15, 17-21, 38, 55, 57"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/CompletionCounts.lean",
+      "original_sha256": "bfd2ea90b912e638d3dbebe1d336159af1e220873b4a4f1a92a23c7eee4ef6b3",
+      "lines_kept": "3, 14, 16-17, 19, 21-22, 24-27, 29-30, 32-35, 37-38, 40-42, 44-46, 48-52, 54-56, 58-61, 63-69, 71-81, 83-96, 98-99, 101-111, 113-114, 116-120, 122-123, 125-127, 129-163, 165-192, 229, 231"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/FirstPaperProfiles.lean",
+      "original_sha256": "50506cb5625f741a42c647598f97fad7680125798e4b385ad738a33ef996a78b",
+      "lines_kept": "4, 8, 10-11, 13, 15-18, 20-39, 41-53, 55, 57-78, 80, 82"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/FirstPaperPhysicalMarginal.lean",
+      "original_sha256": "2391c2494674ed67c7453e3ac8c124f9bc51497542b012bfc7390062c41efb10",
+      "lines_kept": "4, 13, 15-17, 19, 21-26, 35-40, 151-172, 243, 245"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/Repair.lean",
+      "original_sha256": "96ea87f7574e6a68de9ea84a3912c078f0dd293c356f19d9842dbb177c30a102",
+      "lines_kept": "3, 14, 16, 18, 20-23, 25-34, 36-41, 43-49, 51-54, 56-64, 66-68, 70-74, 76-100, 119, 121"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/RepairResiduals.lean",
+      "original_sha256": "ad866941cb7bcfcc55ed1e5b7768d4e1a10cf573b9c138dd60d231a25a30ead4",
+      "lines_kept": "4, 13, 15-16, 18, 20-21, 23-24, 26-27, 29-36, 38-45, 47-64, 66-99, 101-106, 108-113, 115-130, 132, 134"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/RepairFibres.lean",
+      "original_sha256": "c71b019450ef9418420b1d59ba7118fa25dd430f16953459f3a91eb5ebe6f98c",
+      "lines_kept": "3, 12, 14-15, 17, 19-21, 23-40, 42-43, 51-54, 139, 141"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalCompletionFibres.lean",
+      "original_sha256": "8b3286ec5cb4ba91e48735d686ebcaa122bf6f6fc58c017d71f626acf869b8e5",
+      "lines_kept": "4, 13, 15-17, 19, 21-22, 24-34, 36-40, 42-55, 57-62, 64-84, 86-126, 128-137, 167, 169"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallContextFibres.lean",
+      "original_sha256": "12cd5efe09a11915043b172b444631ec32c81639c3cf23612d73cbc2ec84d84a",
+      "lines_kept": "3, 11, 13-15, 17, 19-20, 22-23, 25-30, 32-35, 37-39, 129-146, 163, 165"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallContextCoordinates.lean",
+      "original_sha256": "ba02fc80426b24f63bcd58b9a5f7d5fe87a788a7a4f1db34ac89f532d5ca1fb5",
+      "lines_kept": "4, 13, 15-16, 18, 20, 31, 131, 133"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallContextCount.lean",
+      "original_sha256": "909e0a6d404cb3d11e8994b85d77ed1363465abc466572d5a4f3bc12a388ca30",
+      "lines_kept": "3, 11, 13-15, 17-18, 168-192, 211, 213"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/IntegerLeafEnergy.lean",
+      "original_sha256": "4b211f2b01925228cdbdfd630fe460a01c1820734842cc3890bf390369c57657",
+      "lines_kept": "3, 7, 9-10, 12, 208-210, 259, 261"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallContextEnumeration.lean",
+      "original_sha256": "9363678bf856046edc24adda1f841d414ff7991493378185fe132bdebf8eee19",
+      "lines_kept": "5, 13, 15-18, 20, 22, 60-67, 69-79, 230, 252, 254"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallGraphProfiles.lean",
+      "original_sha256": "3e2fa1bbdf183b367f1bc7edcb78a4208224ac8269b0bfbf371bae2e16c2ba8f",
+      "lines_kept": "4, 8, 10-13, 15, 17, 19-20, 22-24, 26-27, 29-30, 84, 86"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalGraphVertices.lean",
+      "original_sha256": "46604608610d807e5e1e3ff1ad03a460fb50e50cd6a505236936ae926d7e3df4",
+      "lines_kept": "3, 7, 9-12, 14, 16, 18-19, 21-22, 52, 54"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalPrefixEnergies.lean",
+      "original_sha256": "19faafec41db41e984f97e85d15cf2e3a9ee527eb12b0dd953dde70b2cbfbe5c",
+      "lines_kept": "4, 8, 10-12, 14, 16, 59-61, 123, 125"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallProfileRepair.lean",
+      "original_sha256": "76878940638fc532da40f53540320849cfba5f3dedde4c2e19181b908ba63f31",
+      "lines_kept": "4, 8, 10-11, 13, 15, 17-20, 22-24, 45-74, 76, 78"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallRepairCapacity.lean",
+      "original_sha256": "5c42fd698c7e046647ba19bf5e3b0c6d1d2fc3f9e852bbbb3948442c8293aa71",
+      "lines_kept": "4, 8, 10-12, 14, 16, 18-48, 50, 52"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/ChoiceContextEnumeration.lean",
+      "original_sha256": "eaa76a81b4dae4c13a68273609d4cbdb56e0dc5e066f8c970f84472e07077068",
+      "lines_kept": "5, 9, 11-16, 18, 20, 22-23, 100, 102"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/RowMajorEnumeration.lean",
+      "original_sha256": "497f297bf9ff5527da0a7cc0288f3c43b700f9258f70425b4263c626120c224c",
+      "lines_kept": "5, 9, 11-12, 14, 16, 18-19, 21-25, 27-29, 92, 94"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/RowMajorPrefixFibres.lean",
+      "original_sha256": "3b15a27eb65f142740aec405ff5f355330e8ff70bc321d0e2604368579848f27",
+      "lines_kept": "5, 9, 11-14, 16, 18, 20-25, 96, 98"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallRepairWords.lean",
+      "original_sha256": "b4d94ee5536059ffd258fbbb6af588d8eeff00b10661e7fe20269de0b5e545ae",
+      "lines_kept": "4, 8, 10-13, 15, 17, 19-21, 23-26, 28-33, 35-37, 39-43, 45-55, 57-77, 93-109, 111, 113"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/RawSmallChoiceProperties.lean",
+      "original_sha256": "59e40c8117c4cbd34ef9b4cfd53091b327789149a661746edff105c35d753a48",
+      "lines_kept": "3, 7, 9-10, 12, 14, 25-28, 30, 32"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalRepairGraph.lean",
+      "original_sha256": "8cc79c2170df6849793167ddc8cfbe4929eef39e0ce4530e15ad03e61411f670",
+      "lines_kept": "5, 9, 11-14, 16, 18, 20-28, 30-32, 94, 96"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/FirstPaperPhysicalVariance.lean",
+      "original_sha256": "e578df7f7b55a01721119219ff62ca0bb1a03ac7c112b72b771944b84d751ff2",
+      "lines_kept": "4, 8, 10-12, 14, 16, 18-20, 22-25, 27-29, 31-37, 85, 87"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/FiniteExchangeDegree.lean",
+      "original_sha256": "00a4c4515008d60c7668210259ee941a687531575c33005e5e86926dc94d04d5",
+      "lines_kept": "3, 7, 9-10, 12, 14-16, 18-31, 33-34, 36-39, 41-44, 46, 48"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/FiniteRepairDegree.lean",
+      "original_sha256": "fe79b32c3a6670e0c0701b0e7dd8d244f06a90e307bea06c9eba68bf0a27c855",
+      "lines_kept": "3, 7, 9, 11, 13-22, 24-38, 40-42, 44-49, 51-56, 58-62, 64, 66"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalGraphDegree.lean",
+      "original_sha256": "5c67dbb7e433f9b057165c5e9d7876bacc35a1735e6ebe5224ef9ce2f6e910ad",
+      "lines_kept": "5, 9, 11-13, 15, 17, 19-22, 24-47, 49-83, 85, 87"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/RectangleCompletions.lean",
+      "original_sha256": "0068cd86b1b2667e60b9c522d6253a527f601d97e4927bf3b0847fe9dee78812",
+      "lines_kept": "3, 7, 9, 11, 13-24, 118, 120"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalResidualMargins.lean",
+      "original_sha256": "60c726f90050e42b81b789e09608afe684a03ff7ef65a215fbf057f036efe837",
+      "lines_kept": "4, 8, 10-12, 14-15, 17-19, 21-23, 25-39, 41-51, 53-62, 64-79, 81-94, 116, 118"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalPaperCapacity.lean",
+      "original_sha256": "a972458ba5b3f5043d66b20ac7b18a8bd4484fa8e4808656dc311fc5f64300c1",
+      "lines_kept": "3, 7, 9-10, 12-13, 15-23, 25, 27"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/PhysicalSmallGraph.lean",
+      "original_sha256": "d3780154ef57f6474d531139125a7fc85c4cd17692a6cd309038a95dbaea0704",
+      "lines_kept": "4, 8, 10-12, 14-15, 17-36, 38-41, 43-47, 49-65, 67-77, 79, 81"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Sampling/SmallProposal.lean",
+      "original_sha256": "6f7d9890bb55100df5b0ef8680fd67a620085091e5947a907d9f281992375098",
+      "lines_kept": "4, 8, 10, 12-27, 29-39, 56, 58"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/MetropolisChain.lean",
+      "original_sha256": "756332324b3840b6f6425e724c4893ee7eec73b11bf2e037ed37408cd120e942",
+      "lines_kept": "3, 13, 15-16, 18, 20, 22, 24-25, 27-28, 30-32, 34-41, 43-59, 61-77, 79-89, 148, 150, 152"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/ReferenceCompletionBlock.lean",
+      "original_sha256": "9d06712527becf29a0e3765a928c810e02f5a63419695cc28ba4a8bb1fd180c6",
+      "lines_kept": "5, 9, 11-12, 14-15, 17-18, 20-23, 25-28, 30-56, 74, 76"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/SignedMarginTranslation.lean",
+      "original_sha256": "5822fd22880c81cc30bb819a5ff4f9382655d140c499456dc6e7ab9eae197979",
+      "lines_kept": "3, 7, 9, 11, 13-17, 19-22, 24-31, 33-37, 39-40, 42-44, 46-50, 52-58, 86, 88"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/TranslatedCompletions.lean",
+      "original_sha256": "baacb842ff4877525e0218fef237c50cdce3274c070918aea540a85b75e9961a",
+      "lines_kept": "3, 7, 9, 11, 13-14, 16-20, 22-37, 39-43, 45-50, 52-57, 59-67, 69-73, 75-83, 85-93, 95-116, 118-122, 124, 126"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/TranslatedCompletionCounts.lean",
+      "original_sha256": "862943a62b1ec192d4537d9b7fd236b922754a37834ffd6705883cfbbbc68bec",
+      "lines_kept": "3, 7, 9, 11, 13-14, 16-17, 19-21, 23-25, 27-38, 40, 42"
+    },
+    {
+      "source_repository": "https://github.com/openai/math",
+      "commit": "fd4aeeb2ee4fc729c18d98444fed42fd0529eeeb",
+      "original_path": "lean/OAI/Combinatorics/ContingencyTables/Transport/TranslatedCompletionChain.lean",
+      "original_sha256": "0311e8e1249e9cec93c3ea131e6202c073a8515d39455832260c243f7f75bb40",
+      "lines_kept": "4, 8, 10-11, 13, 15-17, 19-26, 28-39, 41-52, 54-69, 71-86, 88, 90"
+    },
+    {
+      "source_repository": "https://github.com/EcoDataLab/contingency-tables",
+      "commit": "d851f00508840e5182fe5e9328446e65626f6e6b",
+      "original_path": "formal/Math115/ReducedSmallChain.lean",
+      "original_sha256": "8fc9d8478ac28a297ace0079e93cf64c0d36cceb52b2f2d5470f4d30d2096680",
+      "lines_kept": "9, 11-17, 19-20, 22-23, 25-26, 28-30, 32-35, 37-53, 215"
+    },
+    {
+      "source_repository": "https://github.com/EcoDataLab/contingency-tables",
+      "commit": "d851f00508840e5182fe5e9328446e65626f6e6b",
+      "original_path": "formal/Math115/ReducedAllSmallChain.lean",
+      "original_sha256": "0ba3ec59f6fa2f7e44939d28465ad190fcf82b4e1dae8f436ab959369964db58",
+      "lines_kept": "9, 11-17, 19-20, 22-33, 146-152, 245"
+    },
+    {
+      "source_repository": "https://github.com/EcoDataLab/contingency-tables",
+      "commit": "d851f00508840e5182fe5e9328446e65626f6e6b",
+      "original_path": "formal/Math115/PhysicalStateNonempty.lean",
+      "original_sha256": "eef39955559dfa4563cbf65437c0fcf699e1662430bb576f9c1b71f7538d6a31",
+      "lines_kept": "7, 9-14, 16-17, 19-43, 45-56, 58-110, 112-117, 146"
+    },
+    {
+      "source_repository": "https://github.com/EcoDataLab/contingency-tables",
+      "commit": "d851f00508840e5182fe5e9328446e65626f6e6b",
+      "original_path": "formal/Math115/IdealOracleScales.lean",
+      "original_sha256": "401963282dd1e404c76e6c78555d0fe0387aaf150256638ed1728f20253260bf",
+      "lines_kept": "12, 14-16, 18-19, 108-109, 118-119, 121-122, 165-168, 187-192, 205"
+    }
+  ],
+  "local_path": "Statement.lean",
+  "local_sha256": "bf346962bf677c8ec16a78c68966c3efbc1a12e97a903852349f9084b5f39b4e",
+  "local_git_blob": "96eba03ca33b1404e369621fba8f35ac5f4e2685",
+  "local_change": "53 blocks, one per upstream file in import order, each in its own section: every line of the declarations of the definition closure of EcoDataLab's feasibleChain, IdealStates, dimensionAllowance and FiniteChain.variance/energy (the definitions and every lemma they use, with proofs), byte for byte, with their scope lines. 19 open lines lost namespaces that hold no copied constant, and 3 such open lines are dropped (Lean rejects an open of an unknown namespace). Two theorems lose the word `private` (Model.lean:84 sum_decrease_one, MetropolisChain.lean:30 accept_mass): Comparator matches constants by name, and a private name carries its module, so a copy could never match. Then the new namespace BigOSpeedrun.ContingencyTables with one definition, Bound (A : Q).",
+  "authors": "OpenAI (the openai/math definitions); EcoDataLab contributors (the Math115 definitions, with OpenAI Codex assistance per their NOTICE); Big O Speedrun (the parameterization, with assistance from Claude (Anthropic))",
+  "license": "Apache-2.0",
+  "review": "PENDING (BOS Reviewer). Nil opened the route 2026-12-12 (ask 7deb7b20); verifier issue #321.",
+  "lean": "leanprover/lean4:v4.34.1",
+  "mathlib": "d13f23b723b8a846827a245b89c10fc7d3f11612"
+}

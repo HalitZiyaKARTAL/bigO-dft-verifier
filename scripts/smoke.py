@@ -2,6 +2,7 @@
 proof that had to pass before that problem opened (submissions.CLOSED), the Catalan split-build smoke, the Subset
 Sum smoke and the Snaky statement-mismatch runs. These silent smokes run only on a maintainer test issue (label
 'test') whose form is their fixture, and they post nothing."""
+from fractions import Fraction
 import json
 import os
 from pathlib import Path
@@ -131,10 +132,108 @@ SAT_MUTATIONS = {
     '3sat-m6-def-523fb6e-v1': ('3sat', '1/2', SAT_REPO, '523fb6e3883fa854567493046c86d64e8566780d'),
     '3sat-m7-type-22c4657-v1': ('3sat', '1/2', SAT_REPO, '22c4657978982c69cf13a39b14ee942e4a584065'),
 }
+# The unit-distance final grid run before that problem opens (Lead GO 2026-12-03, verifier #244), on our own repository
+# bigospeedrun/verifier-smoke-unit-distance-grid (branch main). The smoke must PASS: Race.bound : GridRefinement.Bound.{0}
+# 32, Max Petersen's package (mvp593/math@084b2f3d, Apache-2.0 since b5e7f576 with his copy permission in #244, 28 own modules and OpenAI's 39 byte-identical OAI modules) converted to
+# the Submission layout by a script (NOTICE.md of the fixture lists every change: imports only, the universe-polymorphic
+# Race.bound of GridObstruction.lean replaced by the bridge at universe 0 in Submission.lean, PartialAudit.lean
+# imported, and `private` removed at line 28 of the statement copy, as in challenges/other-unit-distance-grid/Statement.lean:
+# a private name carries its module name, so the first fixture 01f0b76 ended with a constructor mismatch, run 47434873112). The build log must show the PartialAudit type equation with OpenAI's no_rectangles elaborating, and only
+# propext, Classical.choice and Quot.sound for Race.bound, the bridge and the controls. M1 (bound 31 against the proof of
+# 32) must be refused at Comparator's compare step (statement_mismatch).
+UDG_REPO = 'https://github.com/bigospeedrun/verifier-smoke-unit-distance-grid'
+UDG_COMMIT = '1c08d4afbc699e8e3df048a511160d41f040748f'
+UDG_FIXTURE = ('unit-distance-grid', '32', UDG_REPO, UDG_COMMIT)
+UDG_TAG = 'unit-distance-grid-1c08d4a-v2'
+UDG_MUTATIONS = {
+    'unit-distance-grid-m1-bound31-1c08d4a-v2': ('unit-distance-grid', '31', UDG_REPO, UDG_COMMIT),
+}
+# The matroid prophet run before that problem opens (Lead, 2026-12-04, verifier #249), on our own repository
+# bigospeedrun/verifier-smoke-matroid-prophet (branch main). The smoke must PASS: Race.bound : OAI.MatroidProphet.Bound
+# (N / D) at the exact improved fraction of Max Petersen's package (mvp593/math@01e3b98c, Apache-2.0; 200 modules of the
+# import closure of Submission.lean, converted to the Submission layout by a script: NOTICE.md of the fixture lists every
+# change). The build log must show only propext, Classical.choice and Quot.sound for Race.bound (and for
+# not_bound_of_one_lt of Controls.lean). M1 (N+1 over D, reduced) must be refused at Comparator's compare step
+# (statement_mismatch on Race.bound).
+MP_REPO = 'https://github.com/bigospeedrun/verifier-smoke-matroid-prophet'
+MP_COMMIT = 'c1e3afa52808f85381d75b19d3ef57db5923ae2e'
+MP_NUMERATOR = 5356212519872800779666478444503826681827475585366684179883603072222018147943200726017469537775368141095306546406736877581516800903278731323679922214446123243926107056374826119253672787126199349573403081432320083737621482932868526593050882105943588045821240229786825875501702849842945748403027217929518720770511140624653015698151250800058501885573089495011256658095493577540107959506660454681863537961738632566131015609907945525867245860455819590944945802330423307258736424238990574379357784109430464761277457812575949232927511852426040171346735017087291900177507238412601425983101708157275487194664458212005593172113676003392130528118799021883685525615968679179959550265866531725482497595396616750355448964549792731574383215114251932505503433076232856074705766127469802442301650145107716937846403499196072713187983764094856698452628343925505781638480083102799992340877999395867781992282415190441143220091173756275975744201499302267399158946122689049920000209279327449531525878828525314891546844062125183435509343900148909534817634234777891555202880072924032174117743729411942391846319133467010099738518621080900052597525420487696648298639027480548830657058445712475633324281103563374957829880265702196992406770090877467541475796594681800052371454815673158512491047
+MP_DENOMINATOR = 10470871509523479669605017438748866736451385162007908958101266201366869661517637411332604093159280205245404355065378078901344412328831996995264180384754293068567152779858556052405461473853238602082604319386291475787006212076037618400174574450874022457904249090072665709385867258660321640482535061946547218348981910077489586538186569737305749373638845214220062460203212529186754682719711397404164412302466159496279957904230071811186989537778577672075597708850919707575890976090687523677921631685007158092005425860960628213225089045899182948591045337111987773781116623985481815044348102992698980424685053288227905168860671581408470126420177766905593796340776573224729654938384472555558667087075997641933600971686662085207958013760149787376866686107378369865903830699463233111685362936692933561209841206334242523770804429549871496372902132088876247077310198063815203042196411646158132485143145521914203513729451041200740428183717906526070081710186458935198889682795467221000287685192299196097114298565239715153090688569672664072903116355664625430192326448830947561638401670578319740826554940695557963388984662727685828908469112453463288384759281759797213656270381268280917111691214036506305069066970177812737639019331399620483250669915622349939488718145845478362545244948398080
+MP_BOUND = f'{MP_NUMERATOR}/{MP_DENOMINATOR}'
+_MP_PLUS = Fraction(MP_NUMERATOR + 1, MP_DENOMINATOR)
+MP_BOUND_PLUS = f'{_MP_PLUS.numerator}/{_MP_PLUS.denominator}'
+MP_FIXTURE = ('matroid-prophet', MP_BOUND, MP_REPO, MP_COMMIT)
+MP_TAG = 'matroid-prophet-c1e3afa-v1'
+MP_MUTATIONS = {
+    'matroid-prophet-m1-plus-c1e3afa-v1': ('matroid-prophet', MP_BOUND_PLUS, MP_REPO, MP_COMMIT),
+}
+# The van der Waerden run before that problem opens (Lead, 2026-12-08, verifier #259), on our own repository
+# bigospeedrun/verifier-smoke-van-der-waerden (branch main, e3ee6d1: Max Petersen's mvp593/math@3ae1e6e1 unchanged,
+# Apache-2.0, plus FIXTURE.md). The smoke must PASS: Race.bound : BigOSpeedrun.VanDerWaerden.Bound (47 / 400), with
+# only propext, Classical.choice and Quot.sound on Race.bound. M1 (3/25, the next coefficient up, against the proof of
+# 47/400) and M2 (branch m2-statement, 27fec59: the Bound definition of the author's statement copy ends in `+ 0`, so
+# the proof still builds on a changed statement) must be refused at Comparator's compare step (statement_mismatch on
+# Race.bound). A coefficient of 0 is refused by the form before any run (submissions.ZERO_REFUSED).
+VDW_REPO = 'https://github.com/bigospeedrun/verifier-smoke-van-der-waerden'
+VDW_COMMIT = 'e3ee6d160b4bd5ba01799c38ba144aef123ce27d'
+VDW_M2_COMMIT = '27fec591cacb717535b258e61c75d0243fc879d5'
+VDW_BOUND = '47/400'
+VDW_BOUND_UP = '3/25'
+VDW_FIXTURE = ('van-der-waerden', VDW_BOUND, VDW_REPO, VDW_COMMIT)
+VDW_TAG = 'van-der-waerden-e3ee6d1-v1'
+VDW_MUTATIONS = {
+    'van-der-waerden-m1-bound3-25-e3ee6d1-v1': ('van-der-waerden', VDW_BOUND_UP, VDW_REPO, VDW_COMMIT),
+    'van-der-waerden-m2-statement-27fec59-v1': ('van-der-waerden', VDW_BOUND, VDW_REPO, VDW_M2_COMMIT),
+}
+# The critical-line zeros run before that problem opens (Lead, 2026-12-09, verifier #264), on our own repository
+# bigospeedrun/verifier-smoke-critical-line-zeros (branch main, 99c7ec6: Max Petersen's mvp593/math@4983217 unchanged,
+# Apache-2.0, plus FIXTURE.md). The smoke must PASS: Race.bound : BigOSpeedrun.CriticalLineZeros.Bound (19 / 27), with
+# only propext, Classical.choice and Quot.sound on Race.bound. M1 (20/27, a larger coefficient, against the proof of
+# 19/27) must be refused at Comparator's compare step with statement_mismatch on Race.bound. M2 (branch m2-statement,
+# e7f6e80: the Bound definition of the author's statement copy ends in `+ 0`, so the proof still builds on a changed
+# statement) must end with statement_mismatch on the changed constant BigOSpeedrun.CriticalLineZeros.Bound (Comparator
+# compares the definitions the trusted statement depends on, as for the vdW M2, #268). The profile carries no --tstack (Lead, 2026-12-09): a stack overflow in the smoke is reported, not worked
+# around.
+CLZ_REPO = 'https://github.com/bigospeedrun/verifier-smoke-critical-line-zeros'
+CLZ_COMMIT = '99c7ec695a2d1d86e931f8bba8a2b15b2a5c23a8'
+CLZ_M2_COMMIT = 'e7f6e80edc2094f20c5ae44090c4ad0d9e1420cc'
+CLZ_BOUND = '19/27'
+CLZ_BOUND_UP = '20/27'
+CLZ_FIXTURE = ('critical-line-zeros', CLZ_BOUND, CLZ_REPO, CLZ_COMMIT)
+CLZ_TAG = 'critical-line-zeros-99c7ec6-v1'
+CLZ_MUTATIONS = {
+    'critical-line-zeros-m1-bound20-27-99c7ec6-v1': ('critical-line-zeros', CLZ_BOUND_UP, CLZ_REPO, CLZ_COMMIT),
+    'critical-line-zeros-m2-statement-e7f6e80-v1': ('critical-line-zeros', CLZ_BOUND, CLZ_REPO, CLZ_M2_COMMIT),
+}
+# The contingency-tables run before that problem opens (Lead, 2026-12-13, verifier #321), on our own repository
+# bigospeedrun/verifier-smoke-contingency-tables (branch main, 5aa1727: Max Petersen's mvp593/math@6f0043b6 repacked in
+# the Submission layout, Apache-2.0, his LICENSE, NOTICE and README, plus FIXTURE.md; each changed Lean file says so in
+# its first line; Submission/ContingencyTablesStatement.lean is our Statement.lean byte for byte). The smoke must PASS:
+# Race.bound : BigOSpeedrun.ContingencyTables.Bound (20400 / 1), with only propext, Classical.choice and Quot.sound on
+# Race.bound. The control (branch control-sorry, 44a0949: Race.bound by sorry on an exact statement copy) must fail on
+# sorryAx. M1 (branch m1-bound18, 20629e6: Bound of the statement copy says d ^ 18, a weaker claim that the proof still
+# builds) must end with statement_mismatch on BigOSpeedrun.ContingencyTables.Bound; M2 (branch m2-idealU, 86b014d: the
+# copy says idealU d := 5 * d ^ 3 + 0, and the proof still builds) must end with statement_mismatch on
+# Math115.IdealOracleScales.idealU. A constant of 0 is refused by the form before any run (submissions.ZERO_REFUSED).
+CT_REPO = 'https://github.com/bigospeedrun/verifier-smoke-contingency-tables'
+CT_COMMIT = '5aa172788d72a13cc620a81b24e078e63c6bfe91'
+CT_CONTROL = '44a094991664e383eb590d30bd00979e9709f0b6'
+CT_M1_COMMIT = '20629e685ade995c9d4fff43f5baf5e295fa8c94'
+CT_M2_COMMIT = '86b014d492d18bf483db2fd719d69d4dbc68676c'
+CT_BOUND = '20400'
+CT_FIXTURE = ('contingency-tables', CT_BOUND, CT_REPO, CT_COMMIT)
+CT_TAG = 'contingency-tables-5aa1727-v1'
+CT_MUTATIONS = {
+    'contingency-tables-control-44a0949-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_CONTROL),
+    'contingency-tables-m1-bound18-20629e6-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M1_COMMIT),
+    'contingency-tables-m2-idealu-86b014d-v1': ('contingency-tables', CT_BOUND, CT_REPO, CT_M2_COMMIT),
+}
 # Smokes that post nothing and run only on a maintainer test issue.
 SILENT = {CATALAN_TAG: CATALAN_FIXTURE, SS_TAG: SS_FIXTURE, SNAKY_TAG: SNAKY_FIXTURE, **SNAKY_MUTATIONS,
           HB_TAG: HB_FIXTURE, **HB_MUTATIONS, SSSP_TAG: SSSP_FIXTURE, **SSSP_MUTATIONS, PG_TAG: PG_FIXTURE, **PG_MUTATIONS,
-          SAT_TAG: SAT_FIXTURE, **SAT_MUTATIONS}
+          SAT_TAG: SAT_FIXTURE, **SAT_MUTATIONS, UDG_TAG: UDG_FIXTURE, **UDG_MUTATIONS,
+          MP_TAG: MP_FIXTURE, **MP_MUTATIONS, VDW_TAG: VDW_FIXTURE, **VDW_MUTATIONS,
+          CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS, CT_TAG: CT_FIXTURE, **CT_MUTATIONS}
 
 
 def fixture(sub):

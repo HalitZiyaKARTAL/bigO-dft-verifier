@@ -113,10 +113,13 @@ It is an operation-count theorem, not a bit-complexity claim.
   wall time of the killed attempt: each attempt repeats the export and the Lean replay, and a retry that cannot end would
   hold the queue lease to the deadline. A submission cannot set the count. The profile key `nanoda_threads_start`
   (4, 2 or 1, a reviewed file) starts lower, for a maintainer smoke run or a board whose nanoda keeps being killed.
+  `dft` starts at 2 (task bfb78433): on the verifier#208 proof, a test_only rerun (run 46169957487) peaked at 13.86 GB
+  without page cache (92% of the cap) from 4 threads and at 9.46 GB (63%) from 2 threads; nanoda took 122 and 134 min.
   `nanoda.attempts` records `nanoda_threads` of each attempt; the receipt has the last as `nanoda_threads`. A nanoda unit that
   dies of memory or time is still incomplete, which never stops Lean Verified. The pins of `anthropic-tools.json` and
   `tools-v4.33.0-rc2.json` (3SUM, prime gaps, APSP, average sensitivity) write no `num_threads`, so nanoda already runs
-  one worker there. A chain runs no nanoda.
+  one worker there. A chain runs no nanoda, and neither does a profile with `"nanoda": false` (critical-line zeros
+  only, `not_run_profile`).
 - **nanoda stack** (verifier#226). nanoda runs each checking worker with `stack_size_bytes` from its config (32 MiB by
   default), so `RUST_MIN_STACK` and `ulimit -s` do not change it. The same patch reads `COMPARATOR_NANODA_STACK_MIB`
   (256, 1024 or 4096; anything else keeps 32 MiB), writes it into the nanoda config and prints
@@ -136,7 +139,7 @@ It is an operation-count theorem, not a bit-complexity claim.
 ## Split build for large proofs
 
 A profile with `"runner": "github-split"` runs in two hosted jobs of one
-workflow run. Today `3sum`, `directed-sssp` and `dft` have it (and `prime-gaps`). DFT runs split since task 8e55f343: verifier#208 (run 45012852925) built 771 chain targets one after the other in one job, 259 minutes (median 17.6 s per target, shortest 1.3 s: the cost is compile time, not Lake start-up), and the 335-minute deadline killed the Lean unit before the export and the kernel replay. Directed shortest paths run split since task 4be721f7: in one job the Comparator unit built the pinned fork (`Frontier`, about 2,000 Lake jobs) inside the 14 GiB unit and peaked at 14.2 GB (94%) for 54-62 min; split (branch test, run 44929651659) the build job takes 26 min and the Lean check job peaks at 3.0 GB for 8 min. Catalan opened on 2026-10-27, after
+workflow run. Today `3sum`, `directed-sssp` and `dft` have it (and `prime-gaps` and `critical-line-zeros`). DFT runs split since task 8e55f343: verifier#208 (run 45012852925) built 771 chain targets one after the other in one job, 259 minutes (median 17.6 s per target, shortest 1.3 s: the cost is compile time, not Lake start-up), and the 335-minute deadline killed the Lean unit before the export and the kernel replay. Directed shortest paths run split since task 4be721f7: in one job the Comparator unit built the pinned fork (`Frontier`, about 2,000 Lake jobs) inside the 14 GiB unit and peaked at 14.2 GB (94%) for 54-62 min; split (branch test, run 44929651659) the build job takes 26 min and the Lean check job peaks at 3.0 GB for 8 min. Catalan opened on 2026-10-27, after
 the maintainer smoke below passed (run 40497685416, issue #68). 3SUM issues run split
 since 2026-11-02: issue #99 compiled one module at a time for 5 h 16 min in one job
 and ran out of time (run 41393097953). Each job has the 350-minute job timeout and its
@@ -379,6 +382,234 @@ renamed), one test issue per entry, as for Snaky:
 
 They post nothing. Read the receipts.
 
+### Unit-distance final grid runs (maintainers only)
+
+Unit-distance final grid (verifier #244) opened on 2026-12-05 after these runs, all on our own repository
+`https://github.com/bigospeedrun/verifier-smoke-unit-distance-grid` (Max Petersen's `mvp593/math` at `084b2f3d`, Apache-2.0 since `b5e7f576`, which changes no Lean file, under
+`Submission/`, converted by a script: see its `NOTICE.md`), one test issue per entry, as for Prime gaps:
+
+- the smoke (`smoke.UDG_FIXTURE`, commit `1c08d4a`, bound `32`) must pass. Check its `lean.log`: the `PartialAudit`
+  type equation with OpenAI's `no_rectangles` must elaborate, and `Race.bound`, the bridge theorems and the controls
+  must use only `propext`, `Classical.choice` and `Quot.sound`. The profile builds the submission root with `autoImplicit = true` (`source_lean_options`): the package of
+  the author was built with Lean's default, and the first smoke (run 47431261754 at 049cd2d8, with `false`) failed in
+  `Submission/NormalizedGrid.lean` (`Unknown identifier n`, `m`), a profile question and not a proof failure. The trusted statement still builds with the verifier's own options (`autoImplicit = false`): only the `Submission` root gets `true`, and `VerifierChallenge` and `VerifierAudit` get none (`tests/test_unit_distance_grid.py`). The second smoke (run 47434873112 at
+  05d20a17) built and passed the axiom audit, but Comparator ended with `statement_mismatch` on
+  `GridRefinement.GeneralPosition.curveCurve`: `Statement.lean` had `private noncomputable abbrev mapLocus`, and a private name
+  carries its module name (`_private.VerifierChallenge.0...` against `_private.Submission.UnitDistanceStatement.0...`). The
+  statement has no `private` now (Max's file with that one word removed), and so has the copy in the fixture (commit `1c08d4a`);
+  the tags are `-v2`. A real `statement_mismatch` of the mutation names the theorem `Race.bound`, not a constructor;
+- the mutation `smoke.UDG_MUTATIONS` (bound `31` against the proof of `32`, `1c08d4a`) must end with the Lean reason
+  `statement_mismatch`.
+
+Results (tags `-v2`): the smoke (issue #250, run 47439959523) passed in one job of 17 min 20 s. `Race.bound` uses only
+`propext`, `Classical.choice` and `Quot.sound`; Comparator was accepted by Lean (513 s, peak 2.25 GB) and by nanoda (141 s).
+The mutation (issue #251, run 47442513581, 16 min 5 s) ended `not_verified` with `statement_mismatch` on theorem `Race.bound`
+(Comparator attempt 460 s, peak 2.25 GB), not on a constructor.
+
+They post nothing. Read the receipts.
+
+### Simple zeta zeros on the critical line runs (maintainers only)
+
+The critical-line-zeros route (verifier #264) opened on 2026-12-10 after these runs passed (Lead, 2026-12-09:
+it stayed in `submissions.CLOSED` until then). The author's package is in the `Submission/` layout
+with a `NOTICE` since Max Petersen's `mvp593/math@4983217` (issue #264, 2026-12-09). The runs use our own repository
+`https://github.com/bigospeedrun/verifier-smoke-critical-line-zeros`: branch `main` at `99c7ec6` is that commit unchanged
+(Apache-2.0, his LICENSE and NOTICE) plus `FIXTURE.md`; branch `m2-statement` at `e7f6e80` changes the `Bound`
+definition of the statement copy (it ends in `+ 0`). One test issue per entry of `smoke.CLZ_FIXTURE` and
+`smoke.CLZ_MUTATIONS`, as for the van der Waerden runs. They post nothing. Read the receipts.
+
+- the statement build: `challenges/other-critical-line-zeros/Statement.lean` and its `Validation.lean` built on
+  the profile pins (Lean `v4.33.0-rc2`, Mathlib `51e6992`, `autoImplicit = false`) on 2026-12-09, and
+  `challenge_iff_bound_below`, `bound_mono` and `bound_zero` use only `propext`, `Classical.choice` and
+  `Quot.sound` (the file prints the axioms of all three). `challenge_iff_bound_below` is the control to
+  Anthropic's published statement, so a build failure there is a statement question, not a proof question;
+- the smoke (the author's package at the submitted coefficient) must pass, with only the three axioms on
+  `Race.bound`, and Comparator accepted by Lean and by nanoda. Note the time and the peak memory of both jobs: the
+  profile runs split (below), and the package is large (915 source files, 9,612 Lake jobs, one file of 79,000
+  lines). The author's own lakefile
+  builds the GRH part with `--tstack=400000`, which no profile key carries (Lead, 2026-12-09: no new command-line
+  surface without a real reason). If the smoke fails with a stack overflow, a reviewed, allowlisted and capped key
+  comes first; any other failure is a proof or package question;
+- the mutation M1 (`20/27`, a larger coefficient, against the proof of `19/27`, `99c7ec6`) must end with the Lean
+  reason `statement_mismatch` on theorem `Race.bound`, not on a constructor;
+- the mutation M2 (`19/27` on `e7f6e80`, a changed statement) must build the proof and then end with
+  `statement_mismatch` on the changed constant `BigOSpeedrun.CriticalLineZeros.Bound`: Comparator compares the
+  definitions the trusted statement depends on, so a changed definition is caught there, not on `Race.bound` (as the
+  van der Waerden M2, #268). A build failure there is not the reason we look for;
+- a coefficient of `0` or one below the floor needs no run: the form refuses it (offline tests).
+
+Smoke v1 (issue #271, run 48297613493, verifier `9aa9cfc`, one job): not verified, `axiom_audit_incomplete`. No
+stack overflow. The Lean unit built the 301 source chains one after the other (16,611 s; Lake's 4 workers do not
+help there, because each chain target waits for the one before it), and was then OOM-killed in the export and
+Comparator step at 17,826 s (sampled peak 15.03 GB with page cache, 13.9 GB without, at the 14 GiB cap). nanoda then
+ran on swap and stopped at the 335-minute deadline. M1 and M2 did not run. So the profile runs split
+(`"runner": "github-split"`, Lead, 2026-12-09): the build job runs one parallel `lake build Submission` with the
+real Lake, and the check job restores the pack, finds it up to date and only exports, compares, audits and replays,
+with its own 335-minute deadline. The challenge file and the pins do not change.
+
+Smoke v2 (issue #271, run 48396510876, verifier `ba42993`, split): not verified, `incomplete (out_of_memory)` for
+both kernels. Split fixed the build time, not the memory. The build job passed in 7,933 s (2 h 12 min; one parallel
+Lake build of the 9,612 jobs, 4 workers, sampled peak 11.7 GB without page cache, no swap), and v4.33.0-rc2 did not
+rebuild in the check job (`source chain 0: exit=0` after 4.6 s). The check job's Lean unit was then OOM-killed in
+the export and Comparator step at 598 s: 14.8 GB RAM with the 16 GiB swap file full. The receipt's peak is for the
+whole unit, and the log does not show whether the export or the replay held it. nanoda was OOM-killed the same way
+at 4, 2 and 1 threads (14.9 GB with the swap full, about 580 to 605 s each). So the check needs more than about
+31 GB, and this is a memory question, not a proof question. M1 and M2 did not run.
+
+So the profile has `"large_check_swap": true` (Lead, 2026-12-09; only this profile): in a split run, the check
+job's `lean` and `nanoda` units get a chain unit's swap file, sized from the free disk of `/mnt` less 10 GiB, from
+16 up to 64 GiB (`verifier.chain_swap_bytes`), in place of the 16 GiB file. The build unit keeps no swap, and a
+one-job run of the profile keeps the old rule. `prepare` refuses the key off a `github-split` profile, and any
+value but `true`. The receipt records the size (`swap_limit_bytes`); a disk with too little room gives the 16 GiB
+file again. The risk is time: a unit that works in swap runs slower, against the same 335-minute deadline (the
+OOM-kills of smoke v2 came after about 10 minutes). The chain route (segmented replay) would also fit, but
+`prepare` accepts it only on Lean v4.34.1.
+
+Smoke v3 (issue #271, run 48437075506, verifier `f8820f1`, split, `large_check_swap`): passed, with only
+`propext`, `Classical.choice` and `Quot.sound` on `Race.bound`. The check job's swap file was 64 GiB (`/mnt` had
+room after the pack). Lean: `comparator_acceptance` in 3,111 s (52 min), sampled peak 15.0 GB RAM and 17.2 GiB
+swap. nanoda: `comparator_acceptance` at 4 threads in 4,830 s (80 min), 14.9 GB RAM and 25.2 GiB swap. The build
+job took 3 h 55 min (one attempt at 4 Lake workers, 13,739 s, peak 12.5 GB, no OOM-kill: a slower runner than in
+v2, where the same build took 2 h 12 min). The check job took 2 h 19 min (setup and pack download about 13 min,
+then Lean and nanoda). The whole run took 6 h 16 min. So a submission run takes about 5 to 6.5 hours, and it holds
+the verifier queue for that time. nanoda passes, so the profile needs no nanoda time cap.
+
+M1 (issue #272, run 48487267252) ended `not_verified` (`lean_not_passed`), as designed: the fixture proves 19/27
+while its `Race.bound` states 20/27, so the compare marked `Race.bound` `pending_review` with `statement_mismatch`.
+Lean ran 931 s and nanoda 868 s, both at the 15.03 GB cap with about 16.8 GiB swap; nanoda reported
+`ambiguous_failure`. The whole run took 3 h 11 min (06:25 to 09:36 UTC).
+
+M2 (issue #273, run 48525775703) ended `not_verified` (`lean_not_passed`), as designed: the fixture changes the
+`BigOSpeedrun.CriticalLineZeros.Bound` definition, so the compare marked that theorem `pending_review` with
+`statement_mismatch` and `mismatch: definition`. Lean ran 906 s at 4 Lake workers (peak 15.03 GB and 16.7 GiB swap)
+and nanoda stayed `pending` (`advisory_queued`), so a changed definition costs one kernel run, not two. The build
+job took 3 h 57 min and the whole run 4 h 21 min (10:30 to 14:52 UTC).
+
+No nanoda since 2026-12-13 (task 8a7e3fa9, Lead): the profile has `"nanoda": false`, so the check job runs no nanoda
+pass and the receipt says `nanoda: incomplete (not_run_profile)`; Lean Verified still holds, as on a chain
+(`not_run_chain`). Why: nanoda needed 15 GB RAM and 27 to 35 GB swap at 4, 2 and 1 threads alike (smoke v2 above, run
+48396510876), and it grew with each record: #330 26.8 GB, #331 32.2 GB, #348 (run 49024319793, 1,325 source files)
+35.4 GB when the check job's deadline cut it after 128 min, behind a Lean check of 200 min that swapped 28.6 GB. So
+fewer threads do not help (as they did for DFT), and the pass took time from the Lean check that shares the job.
+Without it, #348's check job would take about 205 of its 335 minutes. `prepare` accepts the key only as `false`;
+only this profile has it. A larger proof still needs more room for the Lean check (the chain's segmented replay, which
+runs only on Lean v4.34.1 today).
+
+The textual check that our statement still carries Anthropic's definition layer, and that the control still states
+their published theorem, is in `tests/test_critical_line_zeros.py` (`DirectRouteTests`) and runs in every job,
+offline: the upstream file is in this repository as `challenges/critical-line-zeros/Challenge.lean`, pinned to
+anthropics/formal-math `16a5ce41` by `provenance.json`.
+
+### Contingency-table sampling runs (maintainers only)
+
+The contingency-tables route (verifier #321) opened on 2026-12-14 after these runs passed (Lead, 2026-12-13: it stayed
+in `submissions.CLOSED` until then). The runs use our own repository
+`https://github.com/bigospeedrun/verifier-smoke-contingency-tables`. Branch `main` at `5aa1727` is Max Petersen's
+`mvp593/math@6f0043b6` repacked in the `Submission/` layout (Apache-2.0, his LICENSE, NOTICE and README, plus
+`FIXTURE.md`): his files import `Submission/ContingencyTablesStatement.lean`, our `Statement.lean` byte for byte,
+instead of defining its names again, and each changed Lean file says so in its first line. One test issue per entry of
+`smoke.CT_FIXTURE` and `smoke.CT_MUTATIONS`. They post nothing. Read the receipts.
+
+- the statement build: `challenges/other-contingency-tables/Statement.lean` and its `Validation.lean` build on the
+  profile pins (Lean `v4.34.1`, Mathlib `d13f23b`), and `bound_mono`, `bound_80000_iff` and `not_bound_zero` use only
+  `propext`, `Classical.choice` and `Quot.sound` (built on the maintainer's desktop, 2026-12-13). The byte check
+  against the two pinned upstream repositories is `challenges/other-contingency-tables/check_copy.py`. The statement
+  imports all of `Mathlib` where some upstream files import less; a fingerprint check (2026-12-13, desktop) built the
+  pinned upstream closure and our file, and found every definition, inductive type, constructor and recursor of the
+  statement (151 constants besides `Bound`) identical to upstream by type and value hash once references to theorems are replaced by
+  one placeholder (Lean numbers its auxiliary `_proof_N` theorems differently in one file);
+- the smoke (`smoke.CT_FIXTURE`, `5aa1727`, constant `20400`) must pass, with only the three axioms on `Race.bound`,
+  and Comparator accepted by Lean and by nanoda. Note the time and the peak memory: the profile runs in one job;
+- the control (`20400` on `44a0949`, branch `control-sorry`: `Race.bound` by `sorry` on an exact statement copy) must
+  fail the axiom audit on `sorryAx`;
+- the mutation M1 (`20400` on `20629e6`, branch `m1-bound18`: `Bound` of the statement copy says `d ^ 18`, a weaker
+  claim that the proof still builds) must end with `statement_mismatch` on the changed constant
+  `BigOSpeedrun.ContingencyTables.Bound`;
+- the mutation M2 (`20400` on `86b014d`, branch `m2-idealU`: the copy says `idealU d := 5 * d ^ 3 + 0`, and the proof
+  still builds) must end with `statement_mismatch` on the changed constant `Math115.IdealOracleScales.idealU`. A build
+  failure in M1 or M2 is not the reason we look for;
+- a constant of `0` needs no run: the form refuses it (`submissions.ZERO_REFUSED`, offline test).
+
+Results (verifier `58471a6`, then `6a7355f` for #352 to #354; the two differ only in `submissions/`; generated challenge
+sha256 `81cf74bc` in all four):
+
+- the smoke (issue #351, run 49162478646) passed, with only `propext`, `Classical.choice` and `Quot.sound` on
+  `Race.bound`. Lean: `comparator_acceptance` in 1,060 s, sampled peak 4.67 GB, no swap. nanoda:
+  `comparator_acceptance` in 286 s, peak 1.38 GB. The whole run took 28 min in one job;
+- the control (issue #352, run 49165763753) ended `not_verified` (`axiom_audit_incomplete`), as designed: the audit
+  found `sorryAx` on `Race.bound`;
+- M1 (issue #353, run 49168980745) ended `not_verified` (`lean_not_passed`), as designed: Lean and nanoda both
+  reported `statement_mismatch` on `BigOSpeedrun.ContingencyTables.Bound`, after a complete build and a passing axiom
+  audit;
+- M2 (issue #354, run 49173304672) ended `not_verified` (`lean_not_passed`), as designed: Lean and nanoda both reported
+  `statement_mismatch` on `Math115.IdealOracleScales.idealU`, after a complete build and a passing axiom audit.
+
+### Van der Waerden runs (maintainers only)
+
+The van der Waerden route (verifier #259) opened on 2026-12-08 after these runs passed. The author's package is in the
+`Submission/` layout with a `NOTICE` since Max Petersen's `mvp593/math@3ae1e6e1` (issue #259). The runs use our own
+repository `https://github.com/bigospeedrun/verifier-smoke-van-der-waerden`: branch `main` at `e3ee6d1` is that commit
+unchanged (Apache-2.0, his LICENSE and NOTICE) plus `FIXTURE.md`; branch `m2-statement` at `27fec59` changes the `Bound`
+definition of the statement copy (it ends in `+ 0`). One test issue per entry of `smoke.VDW_FIXTURE` and
+`smoke.VDW_MUTATIONS`, as for the matroid prophet runs. They post nothing. Read the receipts.
+
+- the statement build: `challenges/other-van-der-waerden/Statement.lean` and its `Validation.lean` build on the profile
+  pins (Lean `v4.34.1`, Mathlib `d13f23b`), and `bound_iff_challenge` and `bound_mono` use only `propext`,
+  `Classical.choice` and `Quot.sound` (the file prints the axioms of both; built on the maintainer's desktop, job
+  20261208T121343Z, exit 0). `bound_iff_challenge` is the control to OpenAI's published statement, so a build failure
+  there is a statement question, not a proof question;
+- the smoke (`smoke.VDW_FIXTURE`, `e3ee6d1`, bound `47/400`) must pass, with only the three axioms on `Race.bound`, and
+  Comparator accepted by Lean and by nanoda. Note the time and the peak memory: the profile runs in one job;
+- the mutation M1 (`3/25`, the next coefficient up, against the proof of `47/400`, `e3ee6d1`) must end with the Lean
+  reason `statement_mismatch` on theorem `Race.bound`, not on a constructor;
+- the mutation M2 (`47/400` on `27fec59`, a changed statement) must build the proof and then end with
+  `statement_mismatch` on the changed constant `BigOSpeedrun.VanDerWaerden.Bound`: Comparator compares the definitions
+  the trusted statement depends on, so a changed definition is caught there, not on `Race.bound`;
+- a coefficient of `0` needs no run: the form refuses it (`submissions.ZERO_REFUSED`, offline test).
+
+Results (verifier `8acf55de`, fixture `e3ee6d1`): the smoke (issue #266, run 48172588917) passed in one job of 21 min
+47 s. `Race.bound` uses only `propext`, `Classical.choice` and `Quot.sound`; Comparator was accepted by Lean (724 s,
+peak 2.16 GB of 15 GB) and by nanoda (221 s, peak 1.63 GB). 139 source files, 9,063 Lake jobs. The `lean.log` warning
+"declaration uses `sorry`" is the trusted challenge file, not the proof. M1 (issue #267, run 48177087186) ended
+`not_verified` with `statement_mismatch` on theorem `Race.bound` ("Challenge and solution theorem statement do not
+match"; Lean attempt 684 s, peak 2.18 GB), and its nanoda check ended `ambiguous_failure` after 144 s, as for the
+matroid prophet mutation. M2 (issue #268, run 48181455306) built the proof (Lean 536 s, peak 2.13 GB) and ended
+`statement_mismatch` on the constant `BigOSpeedrun.VanDerWaerden.Bound` ("Const does not match between challenge and
+target"); nanoda `ambiguous_failure` after 109 s.
+
+Note for the first public submission: the package of Max Petersen sets `maxHeartbeats 0` at three places
+(`Record/OneNinthOuterChoice.lean` lines 568 and 724, `Record/OneNinthSharpEvents.lean` line 86); the smoke ran with them.
+
+The textual check that our statement still carries OpenAI's definitions, and that the control still states their
+published theorem, is in `tests/test_van_der_waerden.py` (`DirectRouteTests`) and runs in every job, offline: the
+upstream file is in this repository as `challenges/van-der-waerden/Challenge.lean`, pinned to openai/math
+`1581d4cb` by `provenance.json`.
+
+### Matroid prophet runs (maintainers only)
+
+The matroid prophet route (verifier #249) opened on 2026-12-05 after these runs passed, all on our own
+repository `https://github.com/bigospeedrun/verifier-smoke-matroid-prophet` (Max Petersen's `mvp593/math` at `01e3b98c`,
+Apache-2.0: the 200 modules of the import closure of `Submission.lean`, converted by a script, see its `NOTICE.md`),
+one test issue per entry, as for the unit-distance final grid. The profile runs in one job first; the smoke measures it
+(about 200 modules, one `decide +kernel` on a 1,264-digit numerator and a 1,274-digit denominator, and OpenAI's
+`ExitDual` module with `maxHeartbeats 10000000`). The profile runs in one job: the smoke fits it (see the results below).
+
+- the smoke (`smoke.MP_FIXTURE`, commit `c1e3afa`, bound `N/D` with the improved exact fraction) must pass. Check its
+  `lean.log` and `audit.log`: `Race.bound` must use only `propext`, `Classical.choice` and `Quot.sound`. The verifier
+  audits the one target theorem; `lean.log` shows `Submission.Controls` built (the author's one-element control
+  `not_bound_of_one_lt`, not audited by the verifier). The receipt must show Comparator accepted by Lean and by nanoda.
+  Note the time and the peak memory.
+- the mutation `smoke.MP_MUTATIONS` (`N + 1` over `D`, reduced, against the proof of `N/D`) must end with the Lean reason
+  `statement_mismatch` on theorem `Race.bound`, not on a constructor.
+
+Results (verifier `d46674ad`, fixture `c1e3afa`): the smoke (issue #252, run 47455108141) passed in one job of 24 min 10 s.
+`Race.bound` uses only `propext`, `Classical.choice` and `Quot.sound`; Comparator was accepted by Lean (824 s, peak
+2.65 GB of 15 GB) and by nanoda (256 s, peak 1.78 GB). The mutation (issue #253, run 47458301339) ended `not_verified` with
+`statement_mismatch` on theorem `Race.bound` (Comparator attempt 785 s, peak 2.65 GB), not on a constructor; its nanoda
+check ended `ambiguous_failure`, as for the unit-distance final grid.
+
+They post nothing. Read the receipts.
+
 ### 3-SAT runs (maintainers only)
 
 3-SAT stayed closed (`submissions.CLOSED`) until these runs passed, all on our own
@@ -418,7 +649,9 @@ axioms); the control and m1-m5 were refused at the axiom audit on `sorryAx`
 
 - The Lean checkpoint watcher (`live_publish.watch`, 330 minutes) cannot see the
   Lean checkpoint of a split run, which comes about 6-7 hours after the start.
-  So only the final report posts.
+  So only the final report posts. At its deadline the watcher ends without an
+  error (task 66e344fc). It does not wait for an issue on a check chain: a chain
+  uploads no Lean checkpoint, so only the final report posts for it too.
 - The queue lease is held for the whole split run: `queue_lease.acquire` has no
   time limit, and the run takes up to about 2 x 350 minutes.
 - Nanoda can end incomplete (time or memory limit); that does not prevent Lean
@@ -443,8 +676,8 @@ separate reviewed change.
 ## Check chain for proofs that need more than one job
 
 A profile with `"runner": "github-chain"` runs as a chain of hosted jobs in one workflow
-run (task b1457f08): `build1`..`build4`, `export`, `check1`..`check4` and `final`
-(`.github/workflows/submission-check.yml`, `scripts/chain.py`). `3sat` uses it since 2026-11-15 and `catalan` since task 135cf916 (2026-11-21; before, Catalan ran split: 1 of 8 runs from 2026-11-03 to 2026-11-14 ended Lean Verified (#187, run 43148643813: the Lean kernel passed, nanoda was OOM-killed); the other 7 ended with build OOM-kills at 4, 3 and 2 Lake workers or Lean kernel timeouts at 320 min). The Catalan profile has `lake_workers_start` 1 and `chain` 4 build jobs, 4 check jobs, 30 hours and `segment_parts` 5, as 3-SAT.
+run (task b1457f08): `build1`..`build4`, `export`, `check1`..`check6` and `final`
+(`.github/workflows/submission-check.yml`, `scripts/chain.py`). `3sat` uses it since 2026-11-15 and `catalan` since task 135cf916 (2026-11-21; before, Catalan ran split: 1 of 8 runs from 2026-11-03 to 2026-11-14 ended Lean Verified (#187, run 43148643813: the Lean kernel passed, nanoda was OOM-killed); the other 7 ended with build OOM-kills at 4, 3 and 2 Lake workers or Lean kernel timeouts at 320 min). The Catalan profile has `lake_workers_start` 1 and `chain` 4 build jobs, 6 check jobs, 30 hours and `segment_parts` 5 (since 2026-12-02; before, 4 check jobs, as 3-SAT still has). The walk needs 5 segments, so 2 check jobs are spare. Why: on verifier#235 (run 46760273840) the five segments of 23,745 declarations took 106, 186, 794 and 1,817 s, and the last one was still running after 3.4 times that. A segment that reaches its job deadline stops at a linked point, and the next check job continues from there.
 It is for proofs whose build, or whose kernel check, does not fit one 350-minute job
 (verifier#182: about 14 h of single-stream build left; the OpenAI 3-SAT proof: 3,091
 modules, 23 GB of build output). Every job is a standard free `ubuntu-24.04` runner with
@@ -523,8 +756,8 @@ submission file is built or loaded, so no tool comes from a job where submission
   hash, as the site's import requires (#204, run 43669454457: the archive had only
   `gate.json` and `receipt.json`, and the receipt named `audit.log`). An export job whose export and audit passed but that wrote no
   segment record gives `incomplete` (`no_segment_record`), not "Not verified".
-- **Caps.** The profile's `chain` object: `max_build_jobs` and `max_check_jobs` (1 to 4,
-  default 1) and `max_hours` (at most 30, from the start of `build1`). No job starts when
+- **Caps.** The profile's `chain` object: `max_build_jobs` (1 to 4) and `max_check_jobs` (1 to 6),
+  default 1, and `max_hours` (at most 30, from the start of `build1`). No job starts when
   the job before it ends after `max_hours`; this includes the export job. The queue lease has
   no time expiry, so a chain holds the queue for all its time: at most `max_hours` plus one
   job (350 minutes), plus the queue wait of each job and the final and report jobs. A chain
@@ -535,10 +768,10 @@ submission file is built or loaded, so no tool comes from a job where submission
   checked 17,514 after an unchecked prefix of 93,664 at 8.7 GB. In the measure run 44945639361
   (2026-11-21) check3 checked 22,765 declarations, four times fewer than that segment 0, at the same
   demand (13.78 GB RAM and 0.40 GB swap), and check4 peaked at 8.7 GB again. More parts therefore do
-  not lower the peak of the heaviest segment. The profile's `chain.segment_parts` (0 to 5, default 0 =
+  not lower the peak of the heaviest segment. The profile's `chain.segment_parts` (0 to 7, default 0 =
   none) sets the size of a segment: each segment checks at most ⌈constants / segment_parts⌉
   declarations (Comparator `--bos-check` last argument). It is limited to `max_check_jobs` + 1,
-  because the export job and the check jobs are the segments: with 5 parts the export job and four
+  because the export job and the check jobs are the segments: with 7 parts the export job and six
   check jobs can cover the walk. The units of the export and
   check jobs get a swap file sized from the free disk of `/mnt`, less 10 GiB, from 16 to 64 GiB
   (`verifier.chain_swap_bytes`), and each job records the free disk of `/` and `/mnt` at its end

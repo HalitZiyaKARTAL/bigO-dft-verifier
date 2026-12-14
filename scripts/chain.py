@@ -3,7 +3,7 @@
 from a submission.
 
 A chain is a fixed graph of hosted jobs in one workflow run (submission-check.yml): build1..build4, export,
-check1..check4 and final. Each build job continues the Lake build of the one before it (verifier.pack / unpack). The
+check1..check6 and final. Each build job continues the Lake build of the one before it (verifier.pack / unpack). The
 export job writes the challenge and solution exports and runs the axiom audit; then it, and each check job after it,
 runs one segment of the kernel check (Comparator --bos-check, patches/comparator-segmented-check.patch) until its own
 deadline. The final job reads each job's receipt by the sha256 that the job wrote as a job output, checks that the
@@ -26,7 +26,8 @@ import verifier as v
 from verdicts import kernel_outcome
 
 BUILD_LEGS = ['build1', 'build2', 'build3', 'build4']
-CHECK_LEGS = ['check1', 'check2', 'check3', 'check4']
+# check5 and check6: Lead 2026-12-02 (verifier#235, Catalan): the last of 5 segments ran over 3.4x the time of the one before it.
+CHECK_LEGS = ['check1', 'check2', 'check3', 'check4', 'check5', 'check6']
 LEGS = BUILD_LEGS + ['export'] + CHECK_LEGS
 # Caps a profile may lower (profile 'chain'): the jobs that the workflow declares, and the hours from the start of
 # build1 after which no new job starts. queue_lease has no time expiry: a chain holds the queue for all its time.
@@ -493,6 +494,15 @@ def final():
             copy_pinned(base_folder, data, name, name)
     if data.get('status') == 'setup_failed' and 'request' not in data:
         v.save(data)  # The gate stopped the chain, or setup failed: as a split run's check job (finalize).
+        return
+    # Setup failed in the first job (prepare or setup raised: an error and no build): the same receipt as a normal
+    # run's setup failure, so the issue gets the setup reason and a submission-side error closes it (verifier#349:
+    # "Lean source input exceeds 150 MB" read as build_not_run, and the result said the receipt did not match).
+    if base_name == 'build1' and data.get('error') and data.get('status') in ['preparing', 'prepared'] \
+            and not isinstance(data.get('build'), dict):
+        data['status'] = 'setup_failed'
+        data.pop('chain_leg', None)
+        v.save(data)
         return
     builds = [legs.get(n) for n in BUILD_LEGS if n in legs]
     # Each job's receipt (pinned by its leg_sha256) and segment log (pinned by that receipt) in the archive too.

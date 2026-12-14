@@ -1,0 +1,20 @@
+Van der Waerden numbers statement for Big O Speedrun
+
+Statement.lean, the part before the `BigOSpeedrun` namespace
+  Copyright OpenAI. Licensed under the Apache License, Version 2.0 (LICENSE).
+  Source: https://github.com/openai/math
+  Commit: 1581d4cbdd69a0faf34b2089614fe2a814316a6a
+  Path:   lean/ComparatorChallenges/QuantitativeVanDerWaerden.lean
+  The definitions of that file (MonoAP, HasMonoAP, IsRamsey, W and the following
+  `open Filter`), copied byte for byte, without its one theorem
+  `uniform_lower_bound`, whose proof there is `sorry`.
+
+Statement.lean, namespace BigOSpeedrun.VanDerWaerden
+  New parameterized adapter for https://bigospeedrun.com/other/van-der-waerden.
+  Licensed under the Apache License, Version 2.0 (LICENSE).
+  Prepared with assistance from Claude (Anthropic). It does not modify the
+  OpenAI definitions, and OpenAI did not author the parameterization.
+
+Validation.lean
+  Checks of the statement, not part of the trusted target. Licensed under the
+  Apache License, Version 2.0. Prepared with assistance from Claude (Anthropic).

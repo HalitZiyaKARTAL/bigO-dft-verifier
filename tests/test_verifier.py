@@ -176,6 +176,40 @@ class ResourceReportTests(unittest.TestCase):
                           'lean segment check2: out-of-memory kill'])
         self.assertEqual(v.resource_report({'build': {'attempts': [{'lake_jobs': 1, 'systemd_result': ['oom-kill']}]}})['warnings'], [])
 
+    def test_process_phases_note_first_and_last_sample_of_each_name(self):
+        # Task 8a7e3fa9 step 2: the export (lean4export) and the replay (comparator) of the Lean unit, from cgroup.procs.
+        with tempfile.TemporaryDirectory() as tmp:
+            root, procs = Path(tmp) / 'proc', Path(tmp) / 'cgroup.procs'
+            for pid, name in [('10', 'comparator'), ('11', 'lean4export'), ('12', 'lean4export')]:
+                (root / pid).mkdir(parents=True); (root / pid / 'comm').write_text(name + '\n')
+            phases = {}
+            procs.write_text('10\n11\n')
+            v.sample_processes(procs, 5.04, 100, 0, phases, root)
+            procs.write_text('10\n12\n99\n')  # 99 ended between the two reads: skipped
+            v.sample_processes(procs, 9.0, 300, 7, phases, root)
+            procs.write_text('10\n')
+            v.sample_processes(procs, 20.0, 900, 50, phases, root)
+            v.sample_processes(Path(tmp) / 'gone', 21.0, 950, 50, phases, root)  # the unit has ended: no change
+            self.assertEqual(v.process_phases(phases), {
+                'comparator': {'first_seconds': 5.0, 'first_peak_cgroup_bytes': 100, 'first_peak_swap_bytes': 0,
+                               'last_seconds': 20.0, 'last_peak_cgroup_bytes': 900, 'last_peak_swap_bytes': 50, 'processes': 1},
+                'lean4export': {'first_seconds': 5.0, 'first_peak_cgroup_bytes': 100, 'first_peak_swap_bytes': 0,
+                                'last_seconds': 9.0, 'last_peak_cgroup_bytes': 300, 'last_peak_swap_bytes': 7, 'processes': 2}})
+            # At most PHASE_NAMES_MAX names.
+            many = {}
+            for i in range(v.PHASE_NAMES_MAX + 3):
+                (root / str(100 + i)).mkdir(); (root / str(100 + i) / 'comm').write_text(f'p{i}\n')
+            procs.write_text('\n'.join(str(100 + i) for i in range(v.PHASE_NAMES_MAX + 3)))
+            v.sample_processes(procs, 1.0, 1, 0, many, root)
+            self.assertEqual(len(many), v.PHASE_NAMES_MAX)
+            # A submission process can set any name: bytes that are not UTF-8, or control characters, are made safe.
+            (root / '200').mkdir(); (root / '200' / 'comm').write_bytes(b'\xff\xfeab\n')
+            (root / '201').mkdir(); (root / '201' / 'comm').write_bytes(b'\n\x1b[31mred\n')
+            procs.write_text('200\n201\n')
+            odd = {}
+            v.sample_processes(procs, 1.0, 1, 0, odd, root)
+            self.assertEqual(sorted(odd), ['??ab', '?[31mred'])
+
     def test_nocache_bytes_sums_what_the_kernel_cannot_drop(self):
         text = '\n'.join(['anon 1000', 'file 99999', 'kernel 5000', 'kernel_stack 10', 'pagetables 20', 'sec_pagetables 0',
                           'percpu 30', 'sock 40', 'vmalloc 50', 'shmem 60', 'file_mapped 777', 'slab_reclaimable 888',
@@ -251,6 +285,56 @@ class ResourceReportTests(unittest.TestCase):
                 if old[1] is not None: os.environ['GITHUB_STEP_SUMMARY'] = old[1]
         self.assertTrue(data['resource_report']['warning'])
         self.assertEqual(data['resource_report']['warnings'], ['build: memory peak with page cache at 100% of its cap'])
+
+
+class LeanOptionBoundsTests(unittest.TestCase):
+    """maxHeartbeats is a bounded, reviewed option (Lead, 2026-12-14, verifier #327): a dependency may keep its
+    upstream elaboration budget, but only inside the reviewed range. It changes no check: Comparator, the kernel
+    replay and the axiom audit are the same, and the job deadline still bounds the real cost."""
+
+    def test_a_value_inside_the_range_is_written(self):
+        low, high = v.LEAN_OPTION_BOUNDS['maxHeartbeats']
+        self.assertEqual((low, high), (1, 8_000_000))
+        for value in [low, 400_000, 4_000_000, high]:
+            self.assertEqual(v.lean_options({'maxHeartbeats': value}), f'maxHeartbeats = {value}\n')
+        # The GRH proof an integer-factoring submission imports sets exactly this in its own lakefile.
+        self.assertIn('maxHeartbeats = 4000000', v.lakefile(['New'], root_options={'New': {
+            'autoImplicit': False, 'relaxedAutoImplicit': False, 'maxSynthPendingDepth': 3,
+            'pp.unicode.fun': True, 'maxHeartbeats': 4_000_000}}))
+
+    def test_zero_and_values_above_the_cap_are_refused(self):
+        low, high = v.LEAN_OPTION_BOUNDS['maxHeartbeats']
+        # 0 means "no limit" in Lean, so it is not a budget at all.
+        for value in [0, high + 1, 10 ** 9]:
+            with self.assertRaisesRegex(ValueError, 'reviewed range'):
+                v.lean_options({'maxHeartbeats': value})
+        for value in [-1, 1.5]:
+            with self.assertRaises(ValueError):
+                v.lean_options({'maxHeartbeats': value})
+        # A boolean has no stated meaning for a budget, so a bounded option refuses both.
+        for value in [True, False]:
+            with self.assertRaisesRegex(ValueError, 'not a boolean'):
+                v.lean_options({'maxHeartbeats': value})
+        # An unbounded boolean option keeps its booleans.
+        self.assertEqual(v.lean_options({'autoImplicit': False, 'pp.unicode.fun': True}),
+                         'autoImplicit = false\npp.unicode.fun = true\n')
+
+    def test_the_bound_applies_only_to_bounded_options(self):
+        self.assertEqual(set(v.LEAN_OPTION_BOUNDS), {'maxHeartbeats'})
+        self.assertTrue(set(v.LEAN_OPTION_BOUNDS) <= v.LEAN_OPTION_NAMES)
+        # An unbounded reviewed option keeps its old rule: any non-negative integer, 0 included.
+        self.assertEqual(v.lean_options({'exponentiation.threshold': 0}), 'exponentiation.threshold = 0\n')
+
+    def test_no_profile_gets_the_option_by_default(self):
+        self.assertNotIn('maxHeartbeats', v.lakefile(['Submission']))
+        profiles = [json.loads(p.read_text()) for p in (v.ROOT / 'profiles').glob('*.json')]
+        profiles += list(json.loads((v.ROOT / 'profiles/direct.json').read_text()).values())
+        for profile in profiles:
+            if not isinstance(profile, dict) or 'challenge_file' not in profile:
+                continue
+            options = [profile.get('source_lean_options', {})]
+            options += [d.get('lean_options', {}) for d in profile.get('solution_dependencies', [])]
+            self.assertFalse([o for o in options if 'maxHeartbeats' in o], profile['challenge_file'])
 
 
 if __name__ == '__main__': unittest.main()

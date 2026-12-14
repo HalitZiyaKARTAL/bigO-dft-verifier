@@ -1,0 +1,22 @@
+Zeta zeros on the critical line statement for Big O Speedrun
+
+Statement.lean, the part before the `BigOSpeedrun` namespace
+  Copyright 2026 Anthropic, PBC. Licensed under the Apache License, Version 2.0 (LICENSE).
+  Source: https://github.com/anthropics/formal-math
+  Commit: 16a5ce41304fcdaea4e0be7c132e1c361dc26da5
+  Path:   zeta23/Challenge.lean
+  The header comment, `import Mathlib` and the definition layer of that file (the
+  anonymous sections up to and including their closing `end end`), copied byte for
+  byte, without its seventeen theorems, whose proofs there are `sorry`.
+  The whole upstream file, with Anthropic's NOTICE, is in this repository as
+  challenges/critical-line-zeros/.
+
+Statement.lean, namespace BigOSpeedrun.CriticalLineZeros
+  New parameterized adapter for https://bigospeedrun.com/other/critical-line-zeros.
+  Licensed under the Apache License, Version 2.0 (LICENSE).
+  Prepared with assistance from Claude (Anthropic). It does not modify the
+  Anthropic definitions, and Anthropic did not author the parameterization.
+
+Validation.lean
+  Checks of the statement, not part of the trusted target. Licensed under the
+  Apache License, Version 2.0. Prepared with assistance from Claude (Anthropic).

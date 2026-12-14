@@ -29,9 +29,11 @@ class StatementTests(unittest.TestCase):
         self.assertEqual((profile['lean_toolchain'], profile['manifest_file'], profile['tools_file']),
                          ('leanprover/lean4:v4.34.1', 'profiles/lake-manifest.json', 'profiles/tools-chain.json'))
         # Task 135cf916: a check chain since 2026-11-21 (1 of 8 one-job and split runs ended Lean Verified in the nine days before: #187, run 43148643813, Lean kernel
-        # passed, nanoda OOM-killed; a chain passed #187 in 2 segments at 14.0 and 8.7 GB, and again in run 44945639361). One first Lake worker; segment_parts 5 (5 segments: the export job and four check jobs), as the 3-SAT profile.
+        # passed, nanoda OOM-killed; a chain passed #187 in 2 segments at 14.0 and 8.7 GB, and again in run 44945639361). One first Lake worker. segment_parts 5 with six check jobs (Lead 2026-12-02, verifier#235 run 46760273840:
+        # the last of 5 segments ran over 3.4x the time of the one before it): the walk needs 5 segments, and a segment that
+        # reaches its job deadline continues in the next job, so two check jobs are spare.
         self.assertEqual((profile['runner'], profile['lake_workers_start'], profile['chain']),
-                         ('github-chain', 1, {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5}))
+                         ('github-chain', 1, {'max_build_jobs': 4, 'max_check_jobs': 6, 'max_hours': 30, 'segment_parts': 5}))
         text = (CHALLENGE / 'Statement.lean').read_text()
         self.assertTrue(all(line.startswith('import Mathlib.') for line in text.splitlines() if line.startswith('import')))
         self.assertNotIn('sorry', text)
@@ -84,7 +86,7 @@ class OpenTests(unittest.TestCase):
         self.assertIn('catalan', str(error.exception))
         self.assertEqual(s.board_line('catalan'), "Catalan's constant board: https://bigospeedrun.com/other/catalan")
         form = (ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text()
-        self.assertIn('options: [dft, 3sum, apsp, average-sensitivity, catalan, subset-sum, snaky, heilbronn-triangle, directed-sssp, prime-gaps, 3sat]', form)
+        self.assertIn('options: [dft, 3sum, apsp, average-sensitivity, catalan, subset-sum, snaky, heilbronn-triangle, directed-sssp, prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros, contingency-tables]', form)
 
     def select(self, item):
         import queue_lease

@@ -1,0 +1,27 @@
+# Notice
+
+`Statement.lean` is a copy of `lean/TrustedStatement.lean` of
+https://github.com/mvp593/math at commit 084b2f3d2ffafab9f0c341eab72e6c438b19ebd2 (branch
+`unit-distance-grid-32`), written by Max Petersen (GitHub account mvp593) with OpenAI Codex
+assistance, and proposed in verifier issue #244. One word differs: we removed `private` at line 28
+(`mapLocus`), because a private name carries its module name and a submission's copy could not match it.
+We change nothing else. See `provenance.json`.
+
+Commit 084b2f3d is in the history of `main` of that repository, and `unit-distance-grid/lean/TrustedStatement.lean` is
+byte-identical at commit b5e7f576ce395974a0b61479212fcda67d532a07, which adds
+`unit-distance-grid/LICENSE` (Apache-2.0) and `unit-distance-grid/NOTICE.md`. Max Petersen's
+original contributions to the package are licensed under Apache-2.0, and the copied OpenAI files
+and the imported verifier files keep their upstream licenses. He gave us permission to copy his
+contributions to the entire package, including this exact trusted statement, and to publish the
+converted package for the smoke run (verifier issue #244, comment 7424420309).
+
+## Sources of the mathematics
+
+1. Rohan Arun, *A smaller generic grid in the unit-distance argument*, `proof.tex` in
+   https://github.com/rohanarun/unit-distance-grid-refinement at commit
+   4e7b3af0a46a7127a57019a0ab6d76fa2b55fe2e. The 8×4 grid is his refinement.
+2. OpenAI, the planar unit-distance argument and its Lean library
+   (https://github.com/openai/math at commit 4eaee87548250b2682affda7d05d947c05554bae, Apache-2.0).
+   The statement copies none of it. A proof connects to OpenAI's `no_rectangles` through the
+   package of the author (see README.md).
+3. Hrishik Sai Bojnal, the earlier algebraic Lean files of verifier pull request #27.

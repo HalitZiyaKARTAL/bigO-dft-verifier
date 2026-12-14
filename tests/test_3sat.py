@@ -67,7 +67,7 @@ class ProfileTests(unittest.TestCase):
         self.assertNotIn('3sat', s.OTHER)
         self.assertEqual(s.board_line('3sat'), '3-SAT board: https://bigospeedrun.com/3sat')
         form = (ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text()
-        self.assertIn('directed-sssp, prime-gaps, 3sat]', form)
+        self.assertIn('directed-sssp, prime-gaps, 3sat, unit-distance-grid, matroid-prophet, van-der-waerden, critical-line-zeros, contingency-tables]', form)
 
     def test_a_larger_alpha_is_better(self):
         self.assertEqual((s.open_rank('3sat'), s.range_end('3sat')), (-1, 0))

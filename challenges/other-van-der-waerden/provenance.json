@@ -1,0 +1,25 @@
+{
+  "source_repository": "https://github.com/openai/math",
+  "commit": "1581d4cbdd69a0faf34b2089614fe2a814316a6a",
+  "files": [
+    {
+      "original_path": "lean/ComparatorChallenges/QuantitativeVanDerWaerden.lean",
+      "path": "Statement.lean",
+      "part": "the definitions, the first 658 bytes of this file",
+      "original_sha256": "1caa563bbf7a5602adb8cdbbc06aaf1e3d4d5fe27ed4bebf2bf44cf2937a6593",
+      "part_sha256": "910c753237e9f6fb202a80b863aa0daaab40b09dee43300725a92bed81a5981b",
+      "bytes": 658,
+      "modified": false,
+      "note": "The same bytes are in this repository as challenges/van-der-waerden/Challenge.lean (the whole upstream file, OpenAI's maintainer-only row). tests/test_van_der_waerden.py compares the two."
+    }
+  ],
+  "local_path": "Statement.lean",
+  "local_sha256": "4dc45e6d5918622d0e65c330ac3c4c1cbeace3e3d95c752273f2a62a6372cda0",
+  "local_git_blob": "3213f9b3ce6ef39f1b81a26ed7ed330a79e126d2",
+  "local_change": "The OpenAI definitions, then the new namespace BigOSpeedrun.VanDerWaerden with one definition, Bound (c : Q). OpenAI's theorem uniform_lower_bound (proof `sorry`) is NOT copied: a `sorry` in the trusted file would put sorryAx in every submission's axiom audit.",
+  "authors": "OpenAI (the definitions); Big O Speedrun (the parameterization, with assistance from Claude (Anthropic))",
+  "license": "Apache-2.0",
+  "review": "BOS Reviewer, 2026-12-06: statement sound and faithful (the definitions byte-identical to the pinned upstream file, and the control's right-hand side the published theorem). Lead GO 2026-12-08 (verifier issue #259).",
+  "lean": "leanprover/lean4:v4.34.1",
+  "mathlib": "d13f23b723b8a846827a245b89c10fc7d3f11612"
+}

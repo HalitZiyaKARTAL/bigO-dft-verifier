@@ -1,0 +1,21 @@
+{
+  "source_repository": "https://github.com/mvp593/math",
+  "source_commit": "01e3b98c1278d04fc6d9bc0b2b9fa7c7c2633fcf",
+  "source_branch": "matroid-prophet-verifier",
+  "original_path": "TrustedStatement.lean",
+  "original_git_blob": "95c504795da569725bfd4144af434f63457e2e32",
+  "original_sha256": "9feca02b11f2b3760bb2de164bd87a6074d5caa1f36a5fe5b384b2c00e73efd7",
+  "local_path": "Statement.lean",
+  "local_is_byte_identical": true,
+  "local_sha256": "9feca02b11f2b3760bb2de164bd87a6074d5caa1f36a5fe5b384b2c00e73efd7",
+  "local_git_blob": "95c504795da569725bfd4144af434f63457e2e32",
+  "local_change": "None. The file is byte-identical to TrustedStatement.lean of the source, also at the earlier reviewed commit 95f799b1c4ddcaee588f35b4ee5b0cff244d39fc (same blob). It has no `private` declaration.",
+  "source_author": "Max Petersen (mvp593), with OpenAI Codex assistance",
+  "license": "Apache-2.0 for the author's contributions (LICENSE and NOTICE.md of mvp593/math at 01e3b98c); the definitions come from OpenAI's comparator statement (Apache-2.0)",
+  "upstream_framework_repository": "https://github.com/openai/math",
+  "upstream_framework_commit": "4eaee87548250b2682affda7d05d947c05554bae",
+  "mathematics": "Qiuyu Chen's proof (with OpenAI's construction and Ryan Shea's refinements) of the one-sample matroid prophet inequality at an exact rational; darkhipo (MultiAgency swarm) published the exact fraction of the earlier leaderboard record",
+  "review": "BOS Reviewer, verifier issue #249, revision 2 (2026-12-04): accepted as a challenge statement (standalone commit 95f799b1; the statement file is unchanged at 01e3b98c)",
+  "lean": "leanprover/lean4:v4.34.1",
+  "mathlib": "d13f23b723b8a846827a245b89c10fc7d3f11612"
+}
