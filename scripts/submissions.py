@@ -297,10 +297,13 @@ HIGHER = {'dft', 'heilbronn-triangle', '3sat', 'matroid-prophet', 'van-der-waerd
 # run 48437075506, split, with the large check swap), M1 (20/27 against the proof of 19/27) was refused at the compare with
 # statement_mismatch on Race.bound (issue #272, run 48487267252), and M2 (a changed Bound definition, e7f6e80) was refused with
 # statement_mismatch on BigOSpeedrun.CriticalLineZeros.Bound (issue #273, run 48525775703).
-# Contingency tables (verifier #321; Nil opened the route on 2026-12-12, ask 7deb7b20) has its reviewed statement, profile,
-# target and form option, and stays CLOSED until its maintainer smoke and mutation runs pass. Opening is a reviewed change
-# that removes it here.
-CLOSED = {'contingency-tables'}
+# Contingency tables (verifier #321; Nil opened the route on 2026-12-12, ask 7deb7b20) opened on 2026-12-14 after its
+# maintainer runs on the Submission-layout fixture (smoke.CT_FIXTURE, commit 5aa1727: Max Petersen's mvp593/math@6f0043b6
+# repacked on our statement): the smoke passed (issue #351, run 49162478646), the control was refused at the axiom audit on
+# sorryAx (issue #352, run 49165763753), M1 (Bound with d ^ 18) was refused with statement_mismatch on
+# BigOSpeedrun.ContingencyTables.Bound (issue #353, run 49168980745), and M2 (idealU d := 5 * d ^ 3 + 0) was refused with
+# statement_mismatch on Math115.IdealOracleScales.idealU (issue #354, run 49173304672).
+CLOSED = set()
 
 
 def form_error(body):

@@ -618,7 +618,7 @@ class CriticalLineZerosSmokeTests(SubsetSumSmokeTests):
 class ContingencyTablesSmokeTests(SubsetSumSmokeTests):
     """The contingency-tables route runs before that problem opens (verifier #321): our own fixture repository, one
     branch per case (main, control-sorry, m1-bound18, m2-idealU), on a maintainer test issue only, test_only, silent,
-    no record gate. The route stays in submissions.CLOSED until these runs pass."""
+    no record gate. The route opened on 2026-12-14 after these runs passed (it stayed in submissions.CLOSED until then)."""
     TAGS = {smoke.CT_TAG: smoke.CT_FIXTURE, **smoke.CT_MUTATIONS}
     REPO = 'https://github.com/bigospeedrun/verifier-smoke-contingency-tables'
 
@@ -640,7 +640,7 @@ class ContingencyTablesSmokeTests(SubsetSumSmokeTests):
                          ('44a094991664e383eb590d30bd00979e9709f0b6','20629e685ade995c9d4fff43f5baf5e295fa8c94',
                           '86b014d492d18bf483db2fd719d69d4dbc68676c'))
         self.assertTrue(set(self.TAGS.items())<=set(smoke.SILENT.items()))
-        self.assertIn('contingency-tables',s.CLOSED)
+        self.assertNotIn('contingency-tables',s.CLOSED)
 
     def test_dispatch_selects_one_silent_issue_entry(self):
         for tag,pinned in self.TAGS.items():

@@ -500,10 +500,10 @@ their published theorem, is in `tests/test_critical_line_zeros.py` (`DirectRoute
 offline: the upstream file is in this repository as `challenges/critical-line-zeros/Challenge.lean`, pinned to
 anthropics/formal-math `16a5ce41` by `provenance.json`.
 
-### Contingency-table sampling runs (maintainers only): NOT RUN YET
+### Contingency-table sampling runs (maintainers only)
 
-The contingency-tables route (verifier #321) has its statement, profile, target and form option, and stays in
-`submissions.CLOSED` until these runs pass (Lead, 2026-12-13). The runs use our own repository
+The contingency-tables route (verifier #321) opened on 2026-12-14 after these runs passed (Lead, 2026-12-13: it stayed
+in `submissions.CLOSED` until then). The runs use our own repository
 `https://github.com/bigospeedrun/verifier-smoke-contingency-tables`. Branch `main` at `5aa1727` is Max Petersen's
 `mvp593/math@6f0043b6` repacked in the `Submission/` layout (Apache-2.0, his LICENSE, NOTICE and README, plus
 `FIXTURE.md`): his files import `Submission/ContingencyTablesStatement.lean`, our `Statement.lean` byte for byte,
@@ -529,6 +529,20 @@ instead of defining its names again, and each changed Lean file says so in its f
   still builds) must end with `statement_mismatch` on the changed constant `Math115.IdealOracleScales.idealU`. A build
   failure in M1 or M2 is not the reason we look for;
 - a constant of `0` needs no run: the form refuses it (`submissions.ZERO_REFUSED`, offline test).
+
+Results (verifier `58471a6`, then `6a7355f` for #352 to #354; the two differ only in `submissions/`; generated challenge
+sha256 `81cf74bc` in all four):
+
+- the smoke (issue #351, run 49162478646) passed, with only `propext`, `Classical.choice` and `Quot.sound` on
+  `Race.bound`. Lean: `comparator_acceptance` in 1,060 s, sampled peak 4.67 GB, no swap. nanoda:
+  `comparator_acceptance` in 286 s, peak 1.38 GB. The whole run took 28 min in one job;
+- the control (issue #352, run 49165763753) ended `not_verified` (`axiom_audit_incomplete`), as designed: the audit
+  found `sorryAx` on `Race.bound`;
+- M1 (issue #353, run 49168980745) ended `not_verified` (`lean_not_passed`), as designed: Lean and nanoda both
+  reported `statement_mismatch` on `BigOSpeedrun.ContingencyTables.Bound`, after a complete build and a passing axiom
+  audit;
+- M2 (issue #354, run 49173304672) ended `not_verified` (`lean_not_passed`), as designed: Lean and nanoda both reported
+  `statement_mismatch` on `Math115.IdealOracleScales.idealU`, after a complete build and a passing axiom audit.
 
 ### Van der Waerden runs (maintainers only)
 

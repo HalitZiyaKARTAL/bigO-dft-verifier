@@ -424,9 +424,9 @@ A maintainer can also rerun OpenAI's own proof of `W_r(k) > k^{k ⌊log₂ r⌋/
 
 ## Contingency-table sampling
 
-NOT OPEN YET (verifier #321): the statement, the profile, the target and the form option exist, and the
-maintainer smoke and mutation runs come first (`submissions.CLOSED`). A submission issue is answered and
-starts no run until this section says open.
+Open since 2026-12-14 (verifier #321), after the maintainer smoke, the control and the two statement mutations ran on
+a Submission-layout fixture of Max Petersen's package (see [the runs](execution.md#contingency-table-sampling-runs-maintainers-only)).
+A run takes one job, about 30 minutes.
 
 Issue route only. Use Lean `leanprover/lean4:v4.34.1` and the Mathlib pin in `profiles/lake-manifest.json`
 (the DFT pin). The trusted statement is `challenges/other-contingency-tables/Statement.lean`, namespace

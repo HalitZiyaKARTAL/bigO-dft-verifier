@@ -3,7 +3,7 @@
 Submit a Lean proof of a bound for Fourier transform, 3SUM, APSP, Subset Sum,
 3-SAT, average sensitivity, Catalan's constant, Snaky, the Heilbronn triangle problem,
 bounded prime gaps, the unit-distance final grid, the one-sample matroid prophet inequality, the van der Waerden numbers,
-or simple zeta zeros on the critical line.
+simple zeta zeros on the critical line, or contingency-table sampling.
 The verifier checks the proof against our fixed statement on GitHub Actions.
 A passing submission appears as **Lean Verified** on [bigospeedrun.com](https://bigospeedrun.com).
 An open submission without a passing check appears as **Claimed**.
@@ -27,8 +27,8 @@ Choose either route. Both use the same statement, record gate, and proof checks.
 See [the problem guide](docs/targets.md) for the exact target and Lean version.
 
 Use `dft`, `3sum`, `apsp`, `subset-sum`, `3sat`, `average-sensitivity`, `catalan`, `snaky`,
-`heilbronn-triangle`, `prime-gaps`, `unit-distance-grid`, `matroid-prophet`, `van-der-waerden` or `critical-line-zeros`
-for `problem` (`contingency-tables` is listed but not open yet). Use an exact nonnegative rational for `bound`, with at most 40 digits in
+`heilbronn-triangle`, `prime-gaps`, `unit-distance-grid`, `matroid-prophet`, `van-der-waerden`, `critical-line-zeros`
+or `contingency-tables` for `problem`. Use an exact nonnegative rational for `bound`, with at most 40 digits in
 each integer (300 for `heilbronn-triangle`, 1300 for `matroid-prophet` and `van-der-waerden`). For DFT, the bound is the
 saving s in O(n (log n)^(1-s)); a larger saving is better. For 3SUM and APSP, it is
 the exponent r in O(n^r); smaller is better. For Subset Sum, it is the exponent α in
@@ -53,11 +53,14 @@ a larger c is better, 0 is refused, and only the issue route takes it. For the v
 row), it is the coefficient c in W_r(k) > k^(c k ⌊log₂ r⌋) for all k ≥ K and all r ≥ 2 with one K; a larger c is better,
 0 is refused, and only the issue route takes it. For simple zeta zeros on the critical line (an Other bounds row), it is
 the proportion c in liminf N₀ˢ(T) / N(T) ≥ c of the zeros of ζ that are simple and on the critical line; a larger c is
-better, and only the issue route takes it. The ranges are 0 ≤ s ≤ 1,
+better, and only the issue route takes it. For contingency-table sampling (an Other bounds row), it is the constant A in
+the inverse spectral gap bound A d^17 of EcoDataLab's feasible ideal chain; a smaller A is better, 0 is refused, and only
+the issue route takes it. The ranges are 0 ≤ s ≤ 1,
 0 ≤ r ≤ 2 for 3SUM, 0 ≤ r ≤ 3 for APSP, 0 ≤ α ≤ 1 for Subset Sum, 0 ≤ α ≤ 100 for 3-SAT, 0 ≤ C ≤ 8 for
 average sensitivity, 0 ≤ μ ≤ 100000000 for Catalan, 0 ≤ n ≤ 100 for Snaky,
-0 < η ≤ 5/6 for Heilbronn, 0 ≤ B ≤ 100000 for prime gaps, 0 ≤ v ≤ 100 for the unit-distance final grid, 0 < c ≤ 1 for the matroid prophet, 0 < c ≤ 1000 for the van der Waerden numbers, and
-0.672500703679412 ≤ c ≤ 1 for the critical-line zeros (above Anthropic's Lean Verified bound).
+0 < η ≤ 5/6 for Heilbronn, 0 ≤ B ≤ 100000 for prime gaps, 0 ≤ v ≤ 100 for the unit-distance final grid, 0 < c ≤ 1 for the matroid prophet, 0 < c ≤ 1000 for the van der Waerden numbers,
+0.672500703679412 ≤ c ≤ 1 for the critical-line zeros (above Anthropic's Lean Verified bound), and 0 < A ≤ 80000 for
+contingency-table sampling.
 
 A prime gaps or critical-line zeros proof is large, so it runs in two jobs: a build job, then the check job
 ([split build](docs/execution.md#split-build-for-large-proofs)). A critical-line zeros run takes about 5 to 6.5 hours

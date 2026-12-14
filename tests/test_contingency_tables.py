@@ -110,8 +110,8 @@ class RouteTests(unittest.TestCase):
             s.parse_body(body('80001'))
         self.assertEqual(s.parse_body(body('80000'))['bound'], '80000')
 
-    def test_the_route_is_closed_until_its_smoke(self):
-        self.assertIn('contingency-tables', s.CLOSED)
+    def test_the_route_is_open_after_its_smoke(self):
+        self.assertNotIn('contingency-tables', s.CLOSED)
         options = (v.ROOT / '.github/ISSUE_TEMPLATE/lean-submission.yml').read_text().split('options: [')[1].split(']')[0]
         self.assertIn('contingency-tables', [name.strip() for name in options.split(',')])
 
