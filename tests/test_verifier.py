@@ -287,4 +287,54 @@ class ResourceReportTests(unittest.TestCase):
         self.assertEqual(data['resource_report']['warnings'], ['build: memory peak with page cache at 100% of its cap'])
 
 
+class LeanOptionBoundsTests(unittest.TestCase):
+    """maxHeartbeats is a bounded, reviewed option (Lead, 2026-12-14, verifier #327): a dependency may keep its
+    upstream elaboration budget, but only inside the reviewed range. It changes no check: Comparator, the kernel
+    replay and the axiom audit are the same, and the job deadline still bounds the real cost."""
+
+    def test_a_value_inside_the_range_is_written(self):
+        low, high = v.LEAN_OPTION_BOUNDS['maxHeartbeats']
+        self.assertEqual((low, high), (1, 8_000_000))
+        for value in [low, 400_000, 4_000_000, high]:
+            self.assertEqual(v.lean_options({'maxHeartbeats': value}), f'maxHeartbeats = {value}\n')
+        # The GRH proof an integer-factoring submission imports sets exactly this in its own lakefile.
+        self.assertIn('maxHeartbeats = 4000000', v.lakefile(['New'], root_options={'New': {
+            'autoImplicit': False, 'relaxedAutoImplicit': False, 'maxSynthPendingDepth': 3,
+            'pp.unicode.fun': True, 'maxHeartbeats': 4_000_000}}))
+
+    def test_zero_and_values_above_the_cap_are_refused(self):
+        low, high = v.LEAN_OPTION_BOUNDS['maxHeartbeats']
+        # 0 means "no limit" in Lean, so it is not a budget at all.
+        for value in [0, high + 1, 10 ** 9]:
+            with self.assertRaisesRegex(ValueError, 'reviewed range'):
+                v.lean_options({'maxHeartbeats': value})
+        for value in [-1, 1.5]:
+            with self.assertRaises(ValueError):
+                v.lean_options({'maxHeartbeats': value})
+        # A boolean has no stated meaning for a budget, so a bounded option refuses both.
+        for value in [True, False]:
+            with self.assertRaisesRegex(ValueError, 'not a boolean'):
+                v.lean_options({'maxHeartbeats': value})
+        # An unbounded boolean option keeps its booleans.
+        self.assertEqual(v.lean_options({'autoImplicit': False, 'pp.unicode.fun': True}),
+                         'autoImplicit = false\npp.unicode.fun = true\n')
+
+    def test_the_bound_applies_only_to_bounded_options(self):
+        self.assertEqual(set(v.LEAN_OPTION_BOUNDS), {'maxHeartbeats'})
+        self.assertTrue(set(v.LEAN_OPTION_BOUNDS) <= v.LEAN_OPTION_NAMES)
+        # An unbounded reviewed option keeps its old rule: any non-negative integer, 0 included.
+        self.assertEqual(v.lean_options({'exponentiation.threshold': 0}), 'exponentiation.threshold = 0\n')
+
+    def test_no_profile_gets_the_option_by_default(self):
+        self.assertNotIn('maxHeartbeats', v.lakefile(['Submission']))
+        profiles = [json.loads(p.read_text()) for p in (v.ROOT / 'profiles').glob('*.json')]
+        profiles += list(json.loads((v.ROOT / 'profiles/direct.json').read_text()).values())
+        for profile in profiles:
+            if not isinstance(profile, dict) or 'challenge_file' not in profile:
+                continue
+            options = [profile.get('source_lean_options', {})]
+            options += [d.get('lean_options', {}) for d in profile.get('solution_dependencies', [])]
+            self.assertFalse([o for o in options if 'maxHeartbeats' in o], profile['challenge_file'])
+
+
 if __name__ == '__main__': unittest.main()

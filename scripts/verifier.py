@@ -191,7 +191,16 @@ def chain_targets(profile, chains, split):
 # The Lean options that a solution dependency, or a profile for its submission roots (source_lean_options), may set:
 # those of a reviewed upstream build (eth, integer factoring; maxSynthPendingDepth = 3 of Axiom Math's PrimeGapsLib,
 # 2026-11-06). A new option needs review; Comparator and nanoda re-check every exported term in any case.
-LEAN_OPTION_NAMES = {'autoImplicit', 'relaxedAutoImplicit', 'exponentiation.threshold', 'pp.unicode.fun', 'maxSynthPendingDepth'}
+LEAN_OPTION_NAMES = {'autoImplicit', 'relaxedAutoImplicit', 'exponentiation.threshold', 'pp.unicode.fun',
+                     'maxSynthPendingDepth', 'maxHeartbeats'}
+# An option whose value must stay inside a reviewed range (Lead, 2026-12-14, verifier #327). maxHeartbeats is an
+# elaboration resource limit, not a soundness option: Comparator, the kernel replay and the axiom audit are
+# unchanged by it, and the job deadline still bounds the real cost. The GRH proof that an integer-factoring
+# submission imports sets 4000000 in its own lakefile and sets it in none of its 803 files, so a dependency must be
+# able to keep its upstream value. 0 means "no limit" in Lean and is refused; the cap is the reviewed maximum.
+# A profile's value must EQUAL the value in the dependency's own upstream lakefile (4000000 for the GRH package); the
+# cap is the ceiling of the reviewed range, not a licence to raise a budget. A bounded option takes no boolean.
+LEAN_OPTION_BOUNDS = {'maxHeartbeats': (1, 8_000_000)}
 # A data file that a profile admits in the submission roots (source_data_suffixes): a regular file read by the
 # submission's own build code (the prime gaps certificate JSON that Axiom Math's PrimeGapsCert reads with
 # IO.FS.readFile), never built or run. Each path part is an ordinary name; the size cap is per file.
@@ -208,9 +217,14 @@ def lean_options(options):
     for name, value in sorted(options.items()):
         if not isinstance(name, str) or name not in LEAN_OPTION_NAMES:
             raise ValueError('Lean option name is not in LEAN_OPTION_NAMES')
+        if isinstance(value, bool) and name in LEAN_OPTION_BOUNDS:
+            raise ValueError('a bounded Lean option takes an integer inside its reviewed range, not a boolean')
         if isinstance(value, bool):
             lines += f'{name} = {"true" if value else "false"}\n'
         elif type(value) is int and value >= 0:
+            low, high = LEAN_OPTION_BOUNDS.get(name, (0, None))
+            if value < low or (high is not None and value > high):
+                raise ValueError('Lean option value is outside its reviewed range')
             lines += f'{name} = {value}\n'
         else:
             raise ValueError('a Lean option value must be a boolean or a non-negative integer')
