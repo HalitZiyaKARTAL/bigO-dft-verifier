@@ -6,6 +6,7 @@ in this repository, so the byte check against them is challenges/other-contingen
 tests pin our file, its 53 source markers, the parameterization and the controls, offline, in every job."""
 
 from fractions import Fraction
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -78,6 +79,12 @@ class StatementTests(unittest.TestCase):
         self.assertEqual(DIRECT['challenge_file'], 'challenges/other-contingency-tables/Statement.lean')
         self.assertEqual(DIRECT['challenge_sha256'], v.digest(v.ROOT / DIRECT['challenge_file']))
         self.assertEqual(DIRECT['challenge_sha256'], PROVENANCE['local_sha256'])
+        # The provenance pins the file itself (Reviewer, #371: local_git_blob was stale): the sha256 and the git blob of
+        # the bytes on disk (git hash-object: sha1 of "blob <size>\0" + bytes).
+        raw = (FOLDER / PROVENANCE['local_path']).read_bytes()
+        self.assertEqual(PROVENANCE['local_sha256'], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(PROVENANCE['local_git_blob'], hashlib.sha1(b'blob %d\0' % len(raw) + raw).hexdigest())
+        self.assertIn('Bound (p : N) (A : Q)', PROVENANCE['local_change'])
         self.assertEqual((DIRECT['lean_toolchain'], DIRECT['manifest_file'], DIRECT['tools_file']),
                          ('leanprover/lean4:v4.34.1', 'profiles/lake-manifest.json', 'profiles/tools.json'))
         self.assertEqual((DIRECT['solution_module'], DIRECT['source_roots']), ('Submission', ['Submission']))
