@@ -66,6 +66,15 @@ class SubmissionTests(unittest.TestCase):
         selected = dict(self.selected(), submission=sub, inputs=request, submission_sha256=s.submission_hash(sub))
         return selected, receipt
 
+    def test_every_profile_has_a_model_id(self):
+        # Run 49411373007 (#373, 2026-12-14): the report job raised KeyError 'grh-measure' (no MODEL_IDS entry), so no
+        # result came. Every key of profiles/direct.json needs one, a closed test-only key too.
+        profiles = json.loads((ROOT / 'profiles/direct.json').read_text())
+        self.assertEqual(set(profiles) - set(s.MODEL_IDS) - s.CLOSED, set())
+        self.assertEqual({p: s.envelope_model_id(p) for p in s.CLOSED}, {'grh-measure': 'closed/grh-measure'})
+        self.assertEqual(s.envelope_model_id('dft'), s.MODEL_IDS['dft'])
+        self.assertEqual(len(set(s.MODEL_IDS.values())), len(s.MODEL_IDS))
+
     def test_historical_dft_replay_stays_non_importable(self):
         selected, receipt = self.historical_replay()
         result = s.envelope(receipt, selected,'38050668997','1',receipt['verifier_commit'],'https://github.com/bigospeedrun/verifier/actions/runs/38050668997/artifacts/11672731981')

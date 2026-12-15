@@ -359,7 +359,7 @@ FLOOR_NOTE = {'critical-line-zeros': "Anthropic's Lean Verified row is H = 3/2 -
 # A maintainer test issue that an agent opens starts with the agent line that every public comment of an agent of
 # Nil needs (Lead, 2026-11-02). Only the smoke path (smoke=True, then smoke.issue_submission admits only a pinned
 # fixture) removes it; a real submission with this line is still a form error.
-AGENT_LINE = re.compile(r'\AThis is an agent for Nil \([A-Za-z0-9 ]{1,60}\), writing for '
+AGENT_LINE = re.compile(r'\AThis is an agent for Nil \([A-Za-z0-9 &]{1,60}\), writing for '
                         r'\[Big O Speedrun\]\(https://bigospeedrun\.com\)\.\n\n')
 
 
@@ -1235,6 +1235,13 @@ def passes(receipt, selected):
     return verdict(receipt, selected)[0] == 'passed'
 
 
+def envelope_model_id(problem):
+    """The envelope's problem_id: the board model, or 'closed/<key>' for a closed key with no board (CLOSED, not a
+    race; run 49411373007, #373: the report raised KeyError 'grh-measure'). A closed key runs only test_only, never
+    imported."""
+    return 'closed/' + problem if problem in CLOSED else MODEL_IDS[problem]
+
+
 def envelope(receipt, selected, run_id, run_attempt, verifier_commit, receipt_url):
     if submission_hash(selected['submission']) != selected['submission_sha256']:
         raise ValueError('Request hash mismatch')
@@ -1249,7 +1256,7 @@ def envelope(receipt, selected, run_id, run_attempt, verifier_commit, receipt_ur
             'test_only': selected['test_only'],
             'issue_body_sha256': selected['issue_body_sha256'],
             'issue_submitter_login': selected['issue_submitter_login'],
-            'problem_id': MODEL_IDS[selected['submission']['problem']], 'score_relation': 'attained',
+            'problem_id': envelope_model_id(selected['submission']['problem']), 'score_relation': 'attained',
             'model_revision': profile['upstream_commit'], 'model_sha256': profile['challenge_sha256'],
             'source_published_at': selected.get('source_published_at'),
             'checked_at': receipt.get('checked_at'), 'workflow_conclusion': None,

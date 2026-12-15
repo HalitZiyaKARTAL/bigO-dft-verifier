@@ -383,6 +383,14 @@ class DirectedSsspSmokeTests(SubsetSumSmokeTests):
                 s.parse_body(text)
         with self.assertRaises(ValueError):
             s.issue_input(item)
+        # An agent name with "&" (BOS Ops & Records; run 49357393642, #372, failed on it): the smoke path takes it too.
+        ops=line.replace('BOS Integrations','BOS Ops & Records')
+        self.assertEqual(s.parse_body(ops+self.issue()['body'],smoke=True),s.parse_body(self.issue()['body']))
+        for name in ['BOS <Ops>','BOS Ops; Records','']:
+            with self.subTest(name=name),self.assertRaises(ValueError):
+                s.parse_body(line.replace('BOS Integrations',name)+self.issue()['body'],smoke=True)
+        with self.assertRaises(ValueError):
+            s.parse_body(ops+self.issue()['body'])
         # Only a pinned fixture, only one exact line, only at the top.
         form=self.issue()['body']
         for body in [line+self.issue(bound='n ; n log')['body'],line+line+form,form+line,

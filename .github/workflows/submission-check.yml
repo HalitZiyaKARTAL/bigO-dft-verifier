@@ -263,6 +263,8 @@ jobs:
         if: always()
         run: python3 scripts/verifier.py build_leg
   verify:
+    # Keep every build job here: the site admits an early final result when verify and report succeeded, and it does
+    # not read build2-build4 (direct_import.own_jobs_finished, Reviewer 2026-12-14), so verify must not end before them.
     needs: [build, build2, build3, build4]
     # build is skipped when not split. A status function lets this job run then; unpack refuses a failed build.
     # A chain profile runs the chain jobs below instead.
