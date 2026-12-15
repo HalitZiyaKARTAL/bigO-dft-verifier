@@ -132,6 +132,11 @@ It is an operation-count theorem, not a bit-complexity claim.
 - The job timeout is **350 minutes**. Verification stops at a 335-minute total
   deadline, leaving time to save artifacts. Tool setup has a 45-minute limit.
   The controller also stops a check if free disk falls below 1 GiB.
+- The runner package steps of setup (`apt-get update` and `apt-get install`) retry a short mirror or network
+  failure: up to 3 tries, 15 s and 45 s apart, each with its own log (`apt-update`, `apt-update-try2`, ...). Only
+  these steps retry; no submission code has run at that point. A build job (`build` to `build4`) whose setup
+  fails uploads `artifacts/` as `verifier-setup-logs-<run>-<attempt>-<issue>-<job>` (2026-12-15, #360 run
+  49546539366: the build job's apt error was lost, because it kept only its pack).
 - Setup removes only known preinstalled SDK folders on the disposable runner
   to make room for Lean and Mathlib. It does not reuse proof objects or publish
   cache entries from an untrusted build.

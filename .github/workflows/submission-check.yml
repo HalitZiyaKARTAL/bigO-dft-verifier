@@ -59,9 +59,19 @@ jobs:
       - id: prepare
         if: steps.gate.outputs.proceed == 'true'
         run: python3 scripts/verifier.py prepare
-      - if: steps.gate.outputs.proceed == 'true'
+      - id: setup
+        if: steps.gate.outputs.proceed == 'true'
         timeout-minutes: 45
         run: python3 scripts/verifier.py setup
+      # A failed setup ran no submission code: keep its logs (apt, toolchain, tools) for the maintainers. Before
+      # 2026-12-15 only the pack was kept, so the apt error of #360's run 49546539366 was lost.
+      - if: ${{ failure() && steps.setup.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
       - if: steps.gate.outputs.proceed == 'true'
         run: python3 scripts/verifier.py build
       # Also after a failed build step: pack keeps what exists. Never upload the raw folder.
@@ -113,8 +123,18 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - id: prepare
         run: python3 scripts/verifier.py prepare
-      - timeout-minutes: 45
+      - id: setup
+        timeout-minutes: 45
         run: python3 scripts/verifier.py setup
+      # A failed setup ran no submission code: keep its logs (apt, toolchain, tools) for the maintainers. Before
+      # 2026-12-15 only the pack was kept, so the apt error of #360's run 49546539366 was lost.
+      - if: ${{ failure() && steps.setup.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build2
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}
@@ -174,8 +194,18 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - id: prepare
         run: python3 scripts/verifier.py prepare
-      - timeout-minutes: 45
+      - id: setup
+        timeout-minutes: 45
         run: python3 scripts/verifier.py setup
+      # A failed setup ran no submission code: keep its logs (apt, toolchain, tools) for the maintainers. Before
+      # 2026-12-15 only the pack was kept, so the apt error of #360's run 49546539366 was lost.
+      - if: ${{ failure() && steps.setup.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build3
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build2
@@ -235,8 +265,18 @@ jobs:
         run: python3 -m unittest discover -s tests -v
       - id: prepare
         run: python3 scripts/verifier.py prepare
-      - timeout-minutes: 45
+      - id: setup
+        timeout-minutes: 45
         run: python3 scripts/verifier.py setup
+      # A failed setup ran no submission code: keep its logs (apt, toolchain, tools) for the maintainers. Before
+      # 2026-12-15 only the pack was kept, so the apt error of #360's run 49546539366 was lost.
+      - if: ${{ failure() && steps.setup.outcome == 'failure' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build4
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 90
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-build3

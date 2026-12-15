@@ -69,6 +69,27 @@ def command(args, label, cwd=None, env=None):
     print(f'{label}: passed', flush=True)
 
 
+# apt-get on the GitHub runner can fail for a short time (a mirror or network error): the build job of #360's requeue
+# run 49546539366 stopped at apt-update with exit 100 (2026-12-15), and the verify job of the same run passed it a
+# minute later. Only the runner package steps retry, before any submission code runs: up to APT_TRIES tries, with
+# APT_WAITS seconds before try 2 and try 3. Every try keeps its own log and receipt step (label, label-try2, ...).
+APT_TRIES = 3
+APT_WAITS = (15, 45)
+
+
+def command_retry(args, label, tries=APT_TRIES, waits=APT_WAITS):
+    for n in range(1, tries + 1):
+        name = label if n == 1 else f'{label}-try{n}'
+        try:
+            command(args, name)
+            return
+        except RuntimeError:
+            if n == tries:
+                raise
+            print(f'{name}: failed; try {n + 1} of {tries} in {waits[n - 1]} s', flush=True)
+            time.sleep(waits[n - 1])
+
+
 def validate_request(request):
     url = request['repo_url']
     if not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+(?:\.git)?', url):
@@ -515,8 +536,8 @@ def setup():
     request = json.loads((WORK / 'control/request.json').read_text())['request']
     tools = WORK / 'tools'
     require_runner_image()
-    command(['sudo', 'apt-get', 'update'], 'apt-update')
-    command(['sudo', 'apt-get', 'install', '-y', 'bubblewrap', 'build-essential', 'pkg-config', 'libssl-dev', 'apparmor', 'apparmor-profiles'], 'apt-tools')
+    command_retry(['sudo', 'apt-get', 'update'], 'apt-update')
+    command_retry(['sudo', 'apt-get', 'install', '-y', 'bubblewrap', 'build-essential', 'pkg-config', 'libssl-dev', 'apparmor', 'apparmor-profiles'], 'apt-tools')
     # Ubuntu ships the bwrap policy in the optional profiles package.
     # Load its exact packaged file; keep global userns restrictions enabled.
     require_bwrap_profile()

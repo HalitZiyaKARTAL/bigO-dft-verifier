@@ -658,12 +658,13 @@ class WorkflowTests(unittest.TestCase):
         runs = [step.get('run') or step['uses'].split('@')[0] for step in build['steps']]
         self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
                                 'python3 scripts/submissions.py preflight', 'python3 -m unittest discover -s tests -v',
-                                'python3 scripts/verifier.py prepare', 'python3 scripts/verifier.py setup',
+                                'python3 scripts/verifier.py prepare', 'python3 scripts/verifier.py setup', 'actions/upload-artifact',
                                 'python3 scripts/verifier.py build', 'python3 scripts/verifier.py pack', 'actions/upload-artifact',
                                 'python3 scripts/verifier.py build_leg'])
-        self.assertEqual((build['steps'][10]['id'], build['steps'][10]['if'], build['env']['BOS_BUILD_JOB']), ('leg', 'always()', 'build'))
+        self.assertEqual((build['steps'][11]['id'], build['steps'][11]['if'], build['env']['BOS_BUILD_JOB']), ('leg', 'always()', 'build'))
         self.assertEqual(build['steps'][0]['with'], {'ref': '${{ github.sha }}', 'persist-credentials': False})
-        pack, upload = build['steps'][8], build['steps'][9]
+        self.assert_setup_logs(build, 6, 'build')
+        pack, upload = build['steps'][9], build['steps'][10]
         self.assertEqual((pack['id'], pack['if']), ('pack', "${{ !cancelled() && steps.prepare.outcome == 'success' }}"))
         self.assertEqual(upload['if'], pack['if'])
         self.assertEqual(upload['with'], {'name': 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}',
@@ -681,17 +682,28 @@ class WorkflowTests(unittest.TestCase):
             runs = [step.get('run') or step['uses'].split('@')[0] for step in job['steps']]
             self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
                                     'python3 -m unittest discover -s tests -v', 'python3 scripts/verifier.py prepare',
-                                    'python3 scripts/verifier.py setup', 'actions/download-artifact', 'python3 scripts/verifier.py unpack',
+                                    'python3 scripts/verifier.py setup', 'actions/upload-artifact', 'actions/download-artifact',
+                                    'python3 scripts/verifier.py unpack',
                                     'python3 scripts/verifier.py build', 'python3 scripts/verifier.py pack', 'actions/upload-artifact',
                                     'python3 scripts/verifier.py build_leg'])
             suffix = '' if prev == 'build' else '-' + prev
-            self.assertEqual(job['steps'][6]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}' + suffix)
-            self.assertEqual(job['steps'][7]['env'], {'BOS_BUILD_RESULT': '${{ needs.%s.result }}' % prev,
+            self.assert_setup_logs(job, 5, name)
+            self.assertEqual(job['steps'][7]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}' + suffix)
+            self.assertEqual(job['steps'][8]['env'], {'BOS_BUILD_RESULT': '${{ needs.%s.result }}' % prev,
                                                       'BOS_BUILD_SHA256': '${{ needs.%s.outputs.build_sha256 }}' % prev,
                                                       'BOS_BUILD_RECORD_SHA256': '${{ needs.%s.outputs.build_record_sha256 }}' % prev})
-            self.assertEqual(job['steps'][10]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-' + name)
+            self.assertEqual(job['steps'][11]['with']['name'], 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-' + name)
             self.assertEqual(job['steps'][3]['env'], {'BOS_SPLIT': ''})
             self.assertTrue({step['uses'] for step in job['steps'] if 'uses' in step} <= pins)
+
+    def assert_setup_logs(self, job, at, name):
+        # 2026-12-15 (#360, run 49546539366): a failed setup keeps its logs. It ran no submission code, and the step runs
+        # only then: after any other failure (the build) the setup outcome is success, so the upload is skipped.
+        setup, logs = job['steps'][at], job['steps'][at + 1]
+        self.assertEqual((setup['id'], setup['run'], setup['timeout-minutes']), ('setup', 'python3 scripts/verifier.py setup', 45))
+        self.assertEqual(logs['if'], "${{ failure() && steps.setup.outcome == 'failure' }}")
+        self.assertEqual(logs['with'], {'name': 'verifier-setup-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-' + name,
+                                        'path': 'artifacts/', 'if-no-files-found': 'warn', 'retention-days': 90})
 
     def test_verify_job(self):
         jobs = self.load('submission-check.yml')['jobs']

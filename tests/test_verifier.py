@@ -4,6 +4,7 @@ from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 # verifier.py imports verdicts from scripts/, as when it runs there; the test then also runs alone.
@@ -285,6 +286,45 @@ class ResourceReportTests(unittest.TestCase):
                 if old[1] is not None: os.environ['GITHUB_STEP_SUMMARY'] = old[1]
         self.assertTrue(data['resource_report']['warning'])
         self.assertEqual(data['resource_report']['warnings'], ['build: memory peak with page cache at 100% of its cap'])
+
+
+class AptRetryTests(unittest.TestCase):
+    """2026-12-15 (#360, run 49546539366): the runner apt steps retry a short failure; every try keeps its own label."""
+
+    def run_with(self, fails):
+        calls, sleeps = [], []
+
+        def command(args, label, cwd=None, env=None):
+            calls.append((label, list(args)))
+            if len(calls) <= fails:
+                raise RuntimeError(f'{label} failed with exit 100; see artifact log')
+
+        with patch.object(v, 'command', side_effect=command), patch.object(v.time, 'sleep', side_effect=sleeps.append):
+            try:
+                v.command_retry(['sudo', 'apt-get', 'update'], 'apt-update')
+            except RuntimeError as e:
+                return calls, sleeps, str(e)
+        return calls, sleeps, None
+
+    def test_a_first_pass_runs_once(self):
+        self.assertEqual(self.run_with(0), ([('apt-update', ['sudo', 'apt-get', 'update'])], [], None))
+
+    def test_a_short_failure_passes_on_a_later_try(self):
+        calls, sleeps, error = self.run_with(2)
+        self.assertEqual([label for label, _ in calls], ['apt-update', 'apt-update-try2', 'apt-update-try3'])
+        self.assertEqual((sleeps, error), ([15, 45], None))
+        self.assertTrue(all(args == ['sudo', 'apt-get', 'update'] for _, args in calls))
+
+    def test_three_failures_stop_setup(self):
+        calls, sleeps, error = self.run_with(3)
+        self.assertEqual((len(calls), sleeps), (3, [15, 45]))
+        self.assertEqual(error, 'apt-update-try3 failed with exit 100; see artifact log')
+
+    def test_only_the_apt_steps_retry(self):
+        source = (Path(__file__).resolve().parents[1] / 'scripts/verifier.py').read_text()
+        self.assertEqual(source.count('command_retry(['), 2)
+        self.assertIn("command_retry(['sudo', 'apt-get', 'update'], 'apt-update')", source)
+        self.assertIn("command_retry(['sudo', 'apt-get', 'install', '-y',", source)
 
 
 class LeanOptionBoundsTests(unittest.TestCase):
