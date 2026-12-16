@@ -362,6 +362,18 @@ jobs:
           BOS_BUILD_SHA256: ${{ steps.pick.outputs.build_sha256 }}
           BOS_BUILD_RECORD_SHA256: ${{ steps.pick.outputs.build_record_sha256 }}
         run: python3 scripts/verifier.py unpack
+      # Before the kernels (task 49290141, 2026-12-16): a check job whose runner is lost uploads nothing at the end
+      # (#383, run 49728670034: GitHub kept no log and no receipt, and the report job then failed at download). This
+      # earlier copy of artifacts/ holds the setup logs, the pins, the profile and the build provenance, and the
+      # report job falls back to it (submissions.receipt_artifact) and says the runner was lost. It holds no kernel
+      # result and no measurement of the check, which has not started here.
+      - if: steps.gate.outputs.proceed == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-pre
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
       - if: steps.gate.outputs.proceed == 'true'
         run: python3 scripts/verifier.py verify_lean
       - if: always()

@@ -714,8 +714,15 @@ class WorkflowTests(unittest.TestCase):
         steps = verify['steps']
         runs = [step.get('run') or step['uses'].split('@')[0] for step in steps]
         at = runs.index('python3 scripts/verifier.py setup')
-        self.assertEqual(runs[at + 1:at + 5], ['python3 scripts/verifier.py build_pick', 'actions/download-artifact',
-                                               'python3 scripts/verifier.py unpack', 'python3 scripts/verifier.py verify_lean'])
+        # The '-pre' upload sits between unpack and verify_lean (task 49290141): a lost runner still leaves the setup
+        # logs and the provenance, and the report job falls back to them.
+        self.assertEqual(runs[at + 1:at + 6], ['python3 scripts/verifier.py build_pick', 'actions/download-artifact',
+                                               'python3 scripts/verifier.py unpack', 'actions/upload-artifact',
+                                               'python3 scripts/verifier.py verify_lean'])
+        pre = steps[at + 4]
+        self.assertEqual(pre['if'], "steps.gate.outputs.proceed == 'true'")
+        self.assertEqual(pre['with'], {'name': 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-pre',
+                                       'path': 'artifacts/', 'if-no-files-found': 'error', 'retention-days': 30})
         pick, download, unpack = steps[at + 1], steps[at + 2], steps[at + 3]
         self.assertEqual((pick['id'], pick['env']), ('pick', {'BOS_BUILD_NEEDS': '${{ toJSON(needs) }}'}))
         self.assertEqual(download['with'], {'name': 'verifier-build-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}${{ steps.pick.outputs.suffix }}',
@@ -742,6 +749,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(plain, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
                                  'python3 scripts/submissions.py preflight', 'python3 -m unittest discover -s tests -v',
                                  'python3 scripts/verifier.py prepare', 'python3 scripts/verifier.py setup',
+                                 'actions/upload-artifact',
                                  'python3 scripts/verifier.py verify_lean', 'python3 scripts/verifier.py finalize',
                                  'actions/upload-artifact', 'python3 scripts/verifier.py verify_nanoda',
                                  'python3 scripts/verifier.py finalize', 'actions/upload-artifact'])
@@ -764,16 +772,25 @@ class WorkflowTests(unittest.TestCase):
         for name, job in self.load('submission-check.yml')['jobs'].items():
             self.assertNotEqual(job.get('permissions', {}).get('issues'), 'write', name)
         steps = report['steps']
-        self.assertTrue(all(step['if'] == "matrix.route == 'issue'" for step in steps))
         runs = [step.get('run') or step['uses'].split('@')[0] for step in steps]
         self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
-                                'actions/download-artifact', 'python3 scripts/submissions.py report', 'actions/upload-artifact',
+                                'actions/download-artifact', 'actions/download-artifact',
+                                'python3 scripts/submissions.py report', 'actions/upload-artifact',
                                 'python3 scripts/submissions.py publish'])
         self.assertEqual(steps[0]['with'], {'ref': '${{ github.sha }}', 'persist-credentials': False})
         # The artifact names of the check legs and of the site import are unchanged.
         self.assertEqual(steps[1]['with']['name'], 'direct-requests-${{ github.run_id }}-${{ github.run_attempt }}')
         self.assertEqual(steps[3]['with']['name'], 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
-        self.assertEqual(steps[5]['with']['name'], 'direct-submission-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
+        self.assertEqual(steps[6]['with']['name'], 'direct-submission-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
+        # A lost runner (task 49290141): the main receipt download may fail, the '-pre' bundle is taken instead, and
+        # the report job stores no result envelope but still posts and keeps the issue open.
+        self.assertEqual((steps[3]['id'], steps[3]['continue-on-error']), ('receipt', True))
+        self.assertEqual(steps[4]['if'], "matrix.route == 'issue' && steps.receipt.outcome == 'failure'")
+        self.assertEqual((steps[4]['continue-on-error'], steps[4]['with']['name']),
+                         (True, 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}-pre'))
+        self.assertEqual(steps[5]['id'], 'report')
+        self.assertEqual(steps[6]['if'], "matrix.route == 'issue' && steps.report.outputs.lost != 'true'")
+        self.assertTrue(all(step['if'].startswith("matrix.route == 'issue'") for step in steps))
         verify = self.load('submission-check.yml')['jobs']['verify']
         uploads = [step['with']['name'] for step in verify['steps'] if step.get('uses', '').startswith('actions/upload-artifact')]
         self.assertIn('verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}', uploads)

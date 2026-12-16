@@ -718,6 +718,32 @@ axioms); the control and m1-m5 were refused at the axiom audit on `sorryAx`
   uploads no Lean checkpoint, so only the final report posts for it too.
 - The queue lease is held for the whole split run: `queue_lease.acquire` has no
   time limit, and the run takes up to about 2 x 350 minutes.
+- GitHub can lose the runner of a check job ("The hosted runner lost communication with
+  the server"). The job then stops at once: it runs no further step, GitHub keeps no job
+  log, and nothing is uploaded at the end. Seen on #334 (run 48870734047), #360 (run
+  49161785215) and #383 (run 49728670034). Before the kernels, the check job therefore
+  uploads `artifacts/` once as `verifier-receipt-and-logs-<run>-<attempt>-<issue>-pre`.
+  The report job takes that bundle when the full one is absent
+  (`submissions.receipt_artifact`), posts one comment that says the run ended without a
+  receipt, most likely because GitHub lost its runner (the report job sees the missing
+  receipt, not the cause), keeps the issue open, and stores no result envelope: there is no
+  result. The site reads only `bos-direct-v1` comments, so this comment changes nothing
+  there, and a requeue stays possible. The `-pre` bundle is kept 30 days: in a normal run
+  the full bundle replaces it within the hour, and after a lost run 30 days is more than a
+  contributor needs. The envelope's `receipt_artifact` keeps exactly `id`, `name`, `digest`
+  and `archive_url` (`RECEIPT_ARTIFACT_KEYS`): the site compares that dict for equality.
+  **Not covered:** the `github-chain` profiles (catalan, 3sat). Their chain jobs upload no
+  `-pre` bundle, so a lost runner there still leaves nothing, and the report job still
+  fails with no comment. The `github-split` profiles (grh-measure, critical-line-zeros) and
+  the single-job issue runs are covered.
+  **What the `-pre` bundle can and cannot tell us.** It holds the setup logs, the tool and
+  dependency pins, the profile, the request, the source hashes and the build provenance,
+  and its receipt still has prepare's status. So it says that the run reached the kernels
+  and which inputs it had. It holds **no** measurement of the check itself: no peak memory,
+  no swap, no phase timing, because the sampling loop writes those into the receipt while
+  the check runs, and that receipt dies with the runner. It therefore does **not** say
+  whether the host ran out of memory. That question needs the peak of a run that ends
+  normally, or a run with a lower `MemoryMax` to compare against one without.
 - Nanoda can end incomplete (time or memory limit); that does not prevent Lean
   Verified. Comparator replays the proof again in the nanoda pass. In the smoke,
   nanoda passed in 9164 s with a peak of 11.69 GB of the 14 GiB limit, and 25

@@ -130,17 +130,29 @@ jobs:
           path: requests
       - if: matrix.route == 'issue'
         run: python3 scripts/submissions.py materialize
-      - if: matrix.route == 'issue'
+      - id: receipt
+        if: matrix.route == 'issue'
+        continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}
           path: result
-      - if: matrix.route == 'issue'
+      # A check job whose runner was lost uploaded only the '-pre' bundle (task 49290141). Take it, so the report
+      # says so on the issue instead of failing here with no comment at all (#383, run 49728670034).
+      - if: matrix.route == 'issue' && steps.receipt.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}-pre
+          path: result
+      - id: report
+        if: matrix.route == 'issue'
         name: Validate receipt and prepare result
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/submissions.py report
-      - if: matrix.route == 'issue'
+      # A lost runner leaves no result to publish: the report job posts its comment and stores no envelope.
+      - if: matrix.route == 'issue' && steps.report.outputs.lost != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: direct-submission-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}

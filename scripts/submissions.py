@@ -1343,16 +1343,51 @@ HOLD_TEXT = ('Held for maintainer review: the derivation report on this {item} f
              'Lean Verified until a maintainer decides.')
 
 
+# The keys of the envelope's receipt_artifact. The site requires exactly these (checked_receipt compares the dict).
+RECEIPT_ARTIFACT_KEYS = ('id', 'name', 'digest', 'archive_url')
+
+
 def receipt_artifact():
+    """The receipt bundle of this run. The check job uploads the full one after the kernels; before them it uploads
+    the same folder as '<name>-pre' (task 49290141, 2026-12-16), so a check job whose runner is lost still leaves its
+    setup logs and provenance. 'partial' is True when only that earlier bundle exists. 'partial' is for the report job
+    only: the result envelope stores RECEIPT_ARTIFACT_KEYS, because the site compares that dict for equality
+    (site data/direct_import.py, checked_receipt)."""
     run_id, attempt, number = os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT'], os.environ['ISSUE_NUMBER']
     name = f'verifier-receipt-and-logs-{run_id}-{attempt}-{number}'
     artifacts = api(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-    match = [a for a in artifacts if a['name'] == name and not a.get('expired')]
-    if len(match) != 1:
-        raise ValueError('Missing or ambiguous receipt artifact')
-    artifact = match[0]
-    return {'id': artifact['id'], 'name': name, 'digest': artifact.get('digest'),
-            'archive_url': f'https://github.com/{REPOSITORY}/actions/runs/{run_id}/artifacts/{artifact["id"]}'}
+    for candidate, partial in [(name, False), (name + '-pre', True)]:
+        match = [a for a in artifacts if a['name'] == candidate and not a.get('expired')]
+        if len(match) == 1:
+            return {'id': match[0]['id'], 'name': candidate, 'digest': match[0].get('digest'), 'partial': partial,
+                    'archive_url': f'https://github.com/{REPOSITORY}/actions/runs/{run_id}/artifacts/{match[0]["id"]}'}
+        if len(match) > 1:
+            raise ValueError('Missing or ambiguous receipt artifact')
+    raise ValueError('Missing or ambiguous receipt artifact')
+
+
+# What the check job leaves when its runner is lost (GitHub: "The hosted runner lost communication with the server"):
+# the '-pre' bundle only, whose receipt is still the one prepare wrote (status 'prepared'). There is no proof result,
+# so the report job publishes NO result envelope and the issue stays open, with one comment that says so. The site
+# reads only bos-direct-v1 comments, so this comment changes nothing there.
+LOST_TEXT = ('No result: our check run ended without a receipt, most likely because GitHub lost its runner during the '
+             'proof check. This is a problem on our side, not in this proof. The issue stays open and a maintainer looks '
+             'at it.')
+
+
+def report_runner_lost(selected, artifact, run_url):
+    """The comment for a check job whose runner was lost. No envelope, no close, no record: there is no result."""
+    body = (f"{LOST_TEXT}\n\n[Setup logs of the lost run]({artifact['archive_url']}) \u00b7 [Workflow run]({run_url})\n\n"
+            'A pass checks the stated bound in the fixed model. It does not establish novelty, priority, authorship, '
+            'or practical speed.')
+    payload = {'issue_number': selected['issue_number'], 'body': body}
+    if __import__('smoke').silent(selected):
+        payload['silent'] = True
+    Path('published-comment.json').write_text(canonical(payload) + '\n')
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+            out.write('lost=true\n')
+    print('Runner lost during the check: no result envelope; the issue stays open.', flush=True)
 
 
 def report_submission(current, selected):
@@ -1373,8 +1408,11 @@ def report():
     # Setup can fail before the controller has stored its normal provenance.
     receipt.setdefault('run_url', run_url)
     receipt.setdefault('verifier_commit', commit)
-    result = envelope(receipt, selected, run_id, attempt, commit, receipt_artifact()['archive_url'])
-    result['receipt_artifact'] = receipt_artifact()
+    artifact = receipt_artifact()
+    if artifact.get('partial') or receipt.get('status') == 'prepared':
+        return report_runner_lost(selected, artifact, run_url)
+    result = envelope(receipt, selected, run_id, attempt, commit, artifact['archive_url'])
+    result['receipt_artifact'] = {key: artifact[key] for key in RECEIPT_ARTIFACT_KEYS}
     result['receipt_sha256'] = hashlib.sha256(receipt_file.read_bytes()).hexdigest() if receipt_file.exists() else None
     gate_path = Path('result/gate.json')
     if gate_path.exists():

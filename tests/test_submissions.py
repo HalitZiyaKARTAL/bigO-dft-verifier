@@ -392,7 +392,7 @@ class SubmissionTests(unittest.TestCase):
     def live(self):
         return s.issue_request(issue(), s.issue_input(issue()))
 
-    def status_report(self, receipt, gate=None, test_only=False, derivation=None):
+    def status_report(self, receipt, gate=None, test_only=False, derivation=None, artifact_call=None):
         selection=self.live();selection['test_only']=test_only
         if derivation is not None:selection['derivation']=derivation
         receipt['request']=selection['inputs'];artifact={'id':99,'name':'fixture','digest':'sha256:'+'f'*64,'archive_url':'https://github.com/bigospeedrun/verifier/actions/runs/123/artifacts/99'}
@@ -408,11 +408,78 @@ class SubmissionTests(unittest.TestCase):
                     calls.append((method,path,data))
                 import pr_submissions
                 self.review=Mock()
-                with patch.object(s,'api',side_effect=fake_api),patch.object(s,'receipt_artifact',return_value=artifact),patch.dict(os.environ,GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1',GITHUB_SHA='a'*40),patch.object(pr_submissions,'hold_ping',self.review):
+                with patch.object(s,'api',side_effect=fake_api),patch.object(s,'receipt_artifact',**({'side_effect':artifact_call} if artifact_call else {'return_value':artifact})),patch.dict(os.environ,GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1',GITHUB_SHA='a'*40),patch.object(pr_submissions,'hold_ping',self.review):
                     s.report();s.publish()
                 self.envelope=json.loads(Path('published/direct-submission.json').read_text())
                 return json.loads(Path('published-comment.json').read_text()),calls
             finally:os.chdir(old)
+
+    def lost_report(self, receipt, test_only=False, partial=True):
+        """The report job with only the '-pre' bundle of a check job whose runner was lost (task 49290141)."""
+        selection=self.live();selection['test_only']=test_only
+        receipt['request']=selection['inputs']
+        artifact={'id':77,'name':'verifier-receipt-and-logs-123-1-42-pre','digest':'sha256:'+'e'*64,'partial':partial,
+                  'archive_url':'https://github.com/bigospeedrun/verifier/actions/runs/123/artifacts/77'}
+        with tempfile.TemporaryDirectory() as tmp:
+            old=Path.cwd();os.chdir(tmp)
+            try:
+                Path('request').mkdir();Path('result').mkdir()
+                Path('request/request.json').write_text(json.dumps(selection));Path('result/receipt.json').write_text(json.dumps(receipt))
+                calls=[]
+                def fake_api(path,data=None,method=None):
+                    if data is None:return [] if '/comments' in path else issue()
+                    calls.append((method,path,data))
+                out=Path('out.txt');out.write_text('')
+                with patch.object(s,'api',side_effect=fake_api),patch.object(s,'receipt_artifact',return_value=artifact),\
+                     patch.dict(os.environ,GITHUB_RUN_ID='123',GITHUB_RUN_ATTEMPT='1',GITHUB_SHA='a'*40,GITHUB_OUTPUT=str(out.resolve())):
+                    s.report();s.publish()
+                return json.loads(Path('published-comment.json').read_text()),calls,out.read_text(),Path('published/direct-submission.json').exists()
+            finally:os.chdir(old)
+
+    def test_a_lost_runner_posts_no_result_keeps_the_issue_open_and_stores_no_envelope(self):
+        # #383 (run 49728670034): the check job's runner was lost, nothing was uploaded at the end, and the report job
+        # failed at the download with no comment at all. Now the '-pre' bundle carries the run and the issue is told.
+        comment,calls,output,envelope=self.lost_report({'status':'prepared'})
+        self.assertFalse(envelope)
+        self.assertEqual(output,'lost=true\n')
+        self.assertNotIn('close',comment)
+        self.assertIn(s.LOST_TEXT,comment['body'])
+        self.assertIn('/actions/runs/123/artifacts/77',comment['body'])
+        # Never a result line: the site reads only bos-direct-v1 comments, and this one carries no marker.
+        self.assertNotIn(s.MARKER,comment['body'])
+        for text in ['Lean Verified','Not verified','Reason:']:
+            self.assertNotIn(text,comment['body'])
+        self.assertEqual([(method,path) for method,path,_ in calls],[(None,'issues/42/comments')])
+        self.assertEqual(calls[0][2],{'body':comment['body']})
+
+    def test_a_lost_runner_on_a_silent_smoke_posts_nothing(self):
+        with patch.object(__import__('smoke'),'silent',return_value=True):
+            comment,calls,output,envelope=self.lost_report({'status':'prepared'},test_only=True)
+        self.assertEqual((comment['silent'],calls,envelope),(True,[],False))
+        self.assertEqual(output,'lost=true\n')
+
+    def test_a_prepared_receipt_is_a_lost_runner_even_under_the_final_artifact_name(self):
+        # A finalized receipt never keeps prepare's status, so the status alone also marks the partial bundle.
+        comment,calls,output,envelope=self.lost_report({'status':'prepared'},partial=False)
+        self.assertEqual((envelope,output),(False,'lost=true\n'))
+        self.assertIn(s.LOST_TEXT,comment['body'])
+
+    def test_the_envelope_receipt_artifact_has_exactly_the_keys_the_site_compares(self):
+        # Reviewer, c0e951d1: receipt_artifact() also returns 'partial', and the site compares the envelope's
+        # receipt_artifact for EQUALITY with these four keys (site data/direct_import.py, checked_receipt), so an extra
+        # key refused every direct submission. Through the real receipt_artifact(), not a fixture.
+        real=s.receipt_artifact
+        payload={'artifacts':[{'id':99,'name':'verifier-receipt-and-logs-123-1-42','digest':'sha256:'+'f'*64},
+                              {'id':98,'name':'verifier-receipt-and-logs-123-1-42-pre','digest':'sha256:'+'e'*64}]}
+        def through_real():
+            with patch.object(s,'api',return_value=payload),patch.dict(os.environ,ISSUE_NUMBER='42'):
+                return real()
+        self.status_report(self.receipt(),artifact_call=through_real)
+        self.assertEqual(self.envelope['receipt_artifact'],
+                         {'id':99,'name':'verifier-receipt-and-logs-123-1-42','digest':'sha256:'+'f'*64,
+                          'archive_url':'https://github.com/bigospeedrun/verifier/actions/runs/123/artifacts/99'})
+        self.assertEqual(set(self.envelope['receipt_artifact']),set(s.RECEIPT_ARTIFACT_KEYS))
+        self.assertEqual(self.envelope['receipt_url'],self.envelope['receipt_artifact']['archive_url'])
 
     def test_final_pass_closes_the_issue_as_completed(self):
         comment,calls=self.status_report(self.receipt())
@@ -535,6 +602,38 @@ class SubmissionTests(unittest.TestCase):
             self.assertEqual(v.plan_sources(stage,'Submission'),[['Submission.A','Submission']])
         self.assertIn('0df444a360eaa60ab8c11dca51a86af692955474',v.lakefile(['Submission'],'profiles/anthropic-lake-manifest.json'))
 
+
+
+class ReceiptArtifactTests(unittest.TestCase):
+    """The report job takes the full receipt bundle, and the '-pre' one only when the full one is absent
+    (task 49290141): a check job whose runner was lost uploaded only the earlier bundle."""
+
+    def pick(self,names):
+        payload={'artifacts':[{'id':i,'name':n,'digest':'sha256:'+'a'*64} for i,n in enumerate(names,start=1)]}
+        with patch.object(s,'api',return_value=payload),patch.dict(os.environ,GITHUB_RUN_ID='7',GITHUB_RUN_ATTEMPT='2',ISSUE_NUMBER='42'):
+            return s.receipt_artifact()
+
+    FULL='verifier-receipt-and-logs-7-2-42'
+
+    def test_the_full_bundle_wins(self):
+        got=self.pick([self.FULL+'-pre',self.FULL,self.FULL+'-lean'])
+        self.assertEqual((got['name'],got['partial'],got['id']),(self.FULL,False,2))
+        self.assertTrue(got['archive_url'].endswith('/actions/runs/7/artifacts/2'))
+
+    def test_only_the_pre_bundle_is_partial(self):
+        got=self.pick([self.FULL+'-lean',self.FULL+'-pre'])
+        self.assertEqual((got['name'],got['partial']),(self.FULL+'-pre',True))
+
+    def test_neither_bundle_and_a_double_name_are_refused(self):
+        for names in [[],[self.FULL+'-lean'],['verifier-receipt-and-logs-7-2-4'],[self.FULL,self.FULL],
+                      [self.FULL+'-pre',self.FULL+'-pre']]:
+            with self.subTest(names=names),self.assertRaises(ValueError):
+                self.pick(names)
+
+    def test_an_expired_bundle_does_not_count(self):
+        payload={'artifacts':[{'id':1,'name':self.FULL,'expired':True},{'id':2,'name':self.FULL+'-pre'}]}
+        with patch.object(s,'api',return_value=payload),patch.dict(os.environ,GITHUB_RUN_ID='7',GITHUB_RUN_ATTEMPT='2',ISSUE_NUMBER='42'):
+            self.assertEqual(s.receipt_artifact()['partial'],True)
 
 
 class BoundDigitsTests(unittest.TestCase):
