@@ -365,6 +365,27 @@ class LeanOptionBoundsTests(unittest.TestCase):
         # An unbounded reviewed option keeps its old rule: any non-negative integer, 0 included.
         self.assertEqual(v.lean_options({'exponentiation.threshold': 0}), 'exponentiation.threshold = 0\n')
 
+    def test_challenge_lean_options_equal_a_root_and_reach_only_the_challenge_and_audit(self):
+        # Task 49290141 (Lead, 2026-12-15): the challenge may elaborate only as a root of the same build does.
+        base = {'source_roots': ['Submission'], 'source_lean_options': {'maxSynthPendingDepth': 3}}
+        options = v.source_root_options(dict(base, challenge_lean_options={'maxSynthPendingDepth': 3}))
+        self.assertEqual(options, {'Submission': {'maxSynthPendingDepth': 3}, 'VerifierChallenge': {'maxSynthPendingDepth': 3},
+                                   'VerifierAudit': {'maxSynthPendingDepth': 3}})
+        text = v.lakefile(['Submission', 'VerifierChallenge', 'VerifierAudit'], root_options=options)
+        self.assertEqual(text.count('maxSynthPendingDepth = 3\n'), 3)
+        for bad in [{'maxSynthPendingDepth': 2}, {'autoImplicit': True}, {'maxSynthPendingDepth': 3, 'autoImplicit': True},
+                    {'notAnOption': True}, {}]:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                v.source_root_options(dict(base, challenge_lean_options=bad))
+        # Without root options there is nothing to equal.
+        with self.assertRaises(ValueError):
+            v.source_root_options({'source_roots': ['Submission'], 'challenge_lean_options': {'autoImplicit': True}})
+        # Without the key the challenge and audit keep the package options only.
+        self.assertEqual(set(v.source_root_options(base)), {'Submission'})
+        # Only grh-measure has the key today.
+        direct = json.loads((v.ROOT / 'profiles/direct.json').read_text())
+        self.assertEqual({k for k, p in direct.items() if isinstance(p, dict) and 'challenge_lean_options' in p}, {'grh-measure'})
+
     def test_no_profile_gets_the_option_by_default(self):
         self.assertNotIn('maxHeartbeats', v.lakefile(['Submission']))
         profiles = [json.loads(p.read_text()) for p in (v.ROOT / 'profiles').glob('*.json')]

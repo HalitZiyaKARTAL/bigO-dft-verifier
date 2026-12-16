@@ -374,6 +374,13 @@
       "pp.unicode.fun": true,
       "maxHeartbeats": 4000000
     },
+    "challenge_lean_options": {
+      "autoImplicit": false,
+      "relaxedAutoImplicit": false,
+      "maxSynthPendingDepth": 3,
+      "pp.unicode.fun": true,
+      "maxHeartbeats": 4000000
+    },
     "runner": "github-split",
     "large_check_swap": true,
     "nanoda": false

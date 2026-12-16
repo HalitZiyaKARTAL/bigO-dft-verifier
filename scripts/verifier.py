@@ -294,6 +294,28 @@ def source_root_options(profile):
         lean_options(profile['source_lean_options'])
         for root in profile['source_roots']:
             options[root] = profile['source_lean_options']
+    if 'challenge_lean_options' in profile:
+        options.update(dict.fromkeys(CHALLENGE_ROOTS, challenge_lean_options(profile, options)))
+    return options
+
+
+# The challenge and audit libraries of our own lakefile (Lead, 2026-12-15, task 49290141). By default they get only the
+# package options (autoImplicit = false). A statement that is a copy of an upstream file must elaborate as that file
+# does upstream: the GRH measuring run #373 (run 49411373007) refused "Const does not match between challenge and target
+# 'DirichletLZerosOnLine'" on a byte copy of src/Statements.lean, with the same Mathlib and toolchain. Upstream
+# elaborates that file with its package options (maxSynthPendingDepth = 3 can change which instance terms the
+# elaborator finds); our challenge library did not have them.
+CHALLENGE_ROOTS = ['VerifierChallenge', 'VerifierAudit']
+
+
+def challenge_lean_options(profile, root_options):
+    """A profile's challenge_lean_options: reviewed names and values (lean_options), and EQUAL to the options of one
+    of its own submission or dependency roots, so the challenge can only elaborate as an upstream file of the same
+    build does. It adds no option of its own."""
+    options = profile['challenge_lean_options']
+    lean_options(options)
+    if options not in root_options.values():
+        raise ValueError('challenge_lean_options must equal the Lean options of a submission or dependency root')
     return options
 
 
@@ -942,12 +964,13 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             print('kernel swap: not enough disk, lean runs without swap', flush=True)
             swap_limit = 0
     unit = 'bos-verifier-' + kernel
+    reserve = host_reserve(kernel)  # once: it reads the receipt (Reviewer, 2026-12-15)
     remaining = max(1, int(deadline - time.time()))
     args = ['sudo', 'systemd-run', '--wait', '--pipe', '--unit=' + unit,
             '--uid=' + str(os.getuid()), '--gid=' + str(os.getgid()),
             '--property=RestrictAddressFamilies=~AF_UNIX', '--property=Nice=10',
             '--property=CPUQuota=400%', '--property=MemoryMax=14G', '--property=MemorySwapMax=' + str(swap_limit),
-            *(HOST_RESERVE_PROPERTIES if host_reserve(kernel) else []),
+            *(HOST_RESERVE_PROPERTIES if reserve else []),
             '--property=RuntimeMaxSec=' + str(remaining), '--property=TasksMax=' + str(TASKS_MAX), *command_args]
     print(f'{kernel}: isolated check started', flush=True)
     start, peak, swap_peak, tasks_peak, guard_stop = time.monotonic(), 0, 0, 0, None
@@ -967,7 +990,7 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             for name in ['pids.peak', 'pids.current']:
                 try: tasks_peak = max(tasks_peak, int(memory.with_name(name).read_text()))
                 except (FileNotFoundError, ValueError): pass
-            if host_reserve(kernel) and (applied is None or applied['oom_score_adj'] is None):
+            if reserve and (applied is None or applied['oom_score_adj'] is None):
                 applied = host_reserve_applied(memory.parent)
             if kernel == 'lean':
                 try:  # a measurement only: no error in it may stop this loop and its disk guard
@@ -988,7 +1011,7 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
         usage['sampled_peak_nocache_bytes'] = nocache_peak
     if phases:
         usage['process_phases'] = process_phases(phases)
-    if host_reserve(kernel):
+    if reserve:
         usage['host_reserve_applied'] = applied
     return code, systemd_result, guard_stop, start, usage
 

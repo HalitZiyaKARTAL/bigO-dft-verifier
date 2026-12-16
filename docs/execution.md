@@ -66,6 +66,17 @@ A complete pass requires both kernels and the axiom audit. A failed workflow
 can still contain a completed Lean-kernel pass; read the per-kernel receipt.
 A timeout or resource limit gives no mathematical verdict.
 
+The trusted statement is built as the library `VerifierChallenge` (and the axiom audit as `VerifierAudit`) of our own
+lakefile, with only the package option `autoImplicit = false`. A profile whose statement is a copy of an upstream
+file may set `challenge_lean_options` (task 49290141, 2026-12-15): those two libraries then get these Lean options.
+`prepare` refuses the key unless it names only reviewed options (`LEAN_OPTION_NAMES`) and EQUALS the options of one
+of the profile's own submission or dependency roots, so the statement can only elaborate as an upstream file of the
+same build does; the key adds no option of its own. Why: the GRH measuring run #373 (run 49411373007) refused
+"Const does not match between challenge and target 'DirichletLZerosOnLine'" on a byte copy of `src/Statements.lean`
+with the same Mathlib and toolchain. Upstream elaborates that file with its package options (`maxSynthPendingDepth =
+3` can change which instance terms the elaborator finds), and its own `Challenge.lean` imports the file instead of
+copying it. Only `grh-measure` has the key.
+
 The trusted DFT statement is based on our saved OpenAI challenge, not the
 submission's challenge. It covers every positive length and every complex
 input in the same exact scalar/index RAM, including root-order selection,

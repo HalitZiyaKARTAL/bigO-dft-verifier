@@ -85,13 +85,15 @@ class ProfileTests(unittest.TestCase):
                                                           'maxHeartbeats': 4_000_000})
         low, high = v.LEAN_OPTION_BOUNDS['maxHeartbeats']
         self.assertTrue(low <= PROFILE['source_lean_options']['maxHeartbeats'] <= high)
-        text = v.lakefile(PROFILE['source_roots'] + ['VerifierChallenge'], PROFILE['manifest_file'], False,
+        text = v.lakefile(PROFILE['source_roots'] + ['VerifierChallenge', 'VerifierAudit'], PROFILE['manifest_file'], False,
                           v.source_root_options(PROFILE))
-        for root in PROFILE['source_roots']:
+        # The challenge and audit libraries get the same options (task 49290141, 2026-12-15): #373 refused
+        # DirichletLZerosOnLine because our copy of src/Statements.lean elaborated without maxSynthPendingDepth = 3.
+        self.assertEqual(PROFILE['challenge_lean_options'], PROFILE['source_lean_options'])
+        for root in PROFILE['source_roots'] + ['VerifierChallenge', 'VerifierAudit']:
             self.assertIn('[[lean_lib]]\nname = "%s"\n[lean_lib.leanOptions]\n' % root, text)
-        # One budget line per GRH library, and none for the challenge library.
-        self.assertEqual(text.count('maxHeartbeats = 4000000\n'), len(PROFILE['source_roots']))
-        self.assertTrue(text.split('[[lean_lib]]\nname = "VerifierChallenge"\n')[1].strip() == '')
+        self.assertEqual(text.count('maxHeartbeats = 4000000\n'), len(PROFILE['source_roots']) + 2)
+        self.assertEqual(text.count('maxSynthPendingDepth = 3\n'), len(PROFILE['source_roots']) + 2)
         # That lakefile also sets moreLeanArgs ["--tstack=400000"]; we carry no --tstack (Lead, 2026-12-09), so a
         # stack overflow in this run is reported, never worked around.
         self.assertNotIn('tstack', text)
