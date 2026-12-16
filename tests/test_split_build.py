@@ -716,9 +716,22 @@ class WorkflowTests(unittest.TestCase):
         at = runs.index('python3 scripts/verifier.py setup')
         # The '-pre' upload sits between unpack and verify_lean (task 49290141): a lost runner still leaves the setup
         # logs and the provenance, and the report job falls back to them.
-        self.assertEqual(runs[at + 1:at + 6], ['python3 scripts/verifier.py build_pick', 'actions/download-artifact',
+        # Then the replay (task 49290141, Lead 2026-12-16): verify_lean in the background, the '-mid' upload when the
+        # replay marker was seen, and the wait for its exit code.
+        self.assertEqual(runs[at + 1:at + 8], ['python3 scripts/verifier.py build_pick', 'actions/download-artifact',
                                                'python3 scripts/verifier.py unpack', 'actions/upload-artifact',
-                                               'python3 scripts/verifier.py verify_lean'])
+                                               'python3 scripts/verifier.py verify_lean_start', 'actions/upload-artifact',
+                                               'python3 scripts/verifier.py verify_lean_wait'])
+        start, mid, wait = steps[at + 5], steps[at + 6], steps[at + 7]
+        self.assertEqual((start['id'], start['if']), ('lean', "steps.gate.outputs.proceed == 'true'"))
+        self.assertEqual(mid['if'], "steps.gate.outputs.proceed == 'true' && steps.lean.outputs.mid == 'true'")
+        # Reviewer: a failed '-mid' upload must not end the job while verify_lean still runs (finalize would hash a
+        # growing lean.log, and the site would refuse the bundle).
+        self.assertIs(mid['continue-on-error'], True)
+        self.assertEqual(mid['with'], {'name': 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-mid',
+                                       'path': 'artifacts/', 'if-no-files-found': 'error', 'retention-days': 30})
+        self.assertEqual(wait['if'], "steps.gate.outputs.proceed == 'true' && steps.lean.outcome == 'success'")
+        self.assertNotIn('continue-on-error', start); self.assertNotIn('continue-on-error', wait)
         pre = steps[at + 4]
         self.assertEqual(pre['if'], "steps.gate.outputs.proceed == 'true'")
         self.assertEqual(pre['with'], {'name': 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-pre',
@@ -750,7 +763,8 @@ class WorkflowTests(unittest.TestCase):
                                  'python3 scripts/submissions.py preflight', 'python3 -m unittest discover -s tests -v',
                                  'python3 scripts/verifier.py prepare', 'python3 scripts/verifier.py setup',
                                  'actions/upload-artifact',
-                                 'python3 scripts/verifier.py verify_lean', 'python3 scripts/verifier.py finalize',
+                                 'python3 scripts/verifier.py verify_lean_start', 'actions/upload-artifact',
+                                 'python3 scripts/verifier.py verify_lean_wait', 'python3 scripts/verifier.py finalize',
                                  'actions/upload-artifact', 'python3 scripts/verifier.py verify_nanoda',
                                  'python3 scripts/verifier.py finalize', 'actions/upload-artifact'])
         self.assertNotIn('needs', jobs['pr_verify'])
@@ -774,22 +788,26 @@ class WorkflowTests(unittest.TestCase):
         steps = report['steps']
         runs = [step.get('run') or step['uses'].split('@')[0] for step in steps]
         self.assertEqual(runs, ['actions/checkout', 'actions/download-artifact', 'python3 scripts/submissions.py materialize',
-                                'actions/download-artifact', 'actions/download-artifact',
+                                'actions/download-artifact', 'actions/download-artifact', 'actions/download-artifact',
                                 'python3 scripts/submissions.py report', 'actions/upload-artifact',
                                 'python3 scripts/submissions.py publish'])
         self.assertEqual(steps[0]['with'], {'ref': '${{ github.sha }}', 'persist-credentials': False})
         # The artifact names of the check legs and of the site import are unchanged.
         self.assertEqual(steps[1]['with']['name'], 'direct-requests-${{ github.run_id }}-${{ github.run_attempt }}')
         self.assertEqual(steps[3]['with']['name'], 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
-        self.assertEqual(steps[6]['with']['name'], 'direct-submission-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
-        # A lost runner (task 49290141): the main receipt download may fail, the '-pre' bundle is taken instead, and
-        # the report job stores no result envelope but still posts and keeps the issue open.
+        self.assertEqual(steps[7]['with']['name'], 'direct-submission-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}')
+        # A lost runner (task 49290141): the main receipt download may fail, then the '-mid' bundle (lost in the
+        # replay) and else the '-pre' one is taken, and the report job stores no result envelope but still posts and
+        # keeps the issue open.
         self.assertEqual((steps[3]['id'], steps[3]['continue-on-error']), ('receipt', True))
-        self.assertEqual(steps[4]['if'], "matrix.route == 'issue' && steps.receipt.outcome == 'failure'")
+        self.assertEqual((steps[4]['id'], steps[4]['if']), ('mid', "matrix.route == 'issue' && steps.receipt.outcome == 'failure'"))
         self.assertEqual((steps[4]['continue-on-error'], steps[4]['with']['name']),
+                         (True, 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}-mid'))
+        self.assertEqual(steps[5]['if'], "matrix.route == 'issue' && steps.receipt.outcome == 'failure' && steps.mid.outcome == 'failure'")
+        self.assertEqual((steps[5]['continue-on-error'], steps[5]['with']['name']),
                          (True, 'verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}-pre'))
-        self.assertEqual(steps[5]['id'], 'report')
-        self.assertEqual(steps[6]['if'], "matrix.route == 'issue' && steps.report.outputs.lost != 'true'")
+        self.assertEqual(steps[6]['id'], 'report')
+        self.assertEqual(steps[7]['if'], "matrix.route == 'issue' && steps.report.outputs.lost != 'true'")
         self.assertTrue(all(step['if'].startswith("matrix.route == 'issue'") for step in steps))
         verify = self.load('submission-check.yml')['jobs']['verify']
         uploads = [step['with']['name'] for step in verify['steps'] if step.get('uses', '').startswith('actions/upload-artifact')]

@@ -137,9 +137,17 @@ jobs:
         with:
           name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}
           path: result
-      # A check job whose runner was lost uploaded only the '-pre' bundle (task 49290141). Take it, so the report
-      # says so on the issue instead of failing here with no comment at all (#383, run 49728670034).
-      - if: matrix.route == 'issue' && steps.receipt.outcome == 'failure'
+      # A check job whose runner was lost uploaded only the '-mid' bundle (lost in the replay) or only the '-pre' one
+      # (lost before it) (task 49290141). Take the later one, so the report says so on the issue instead of failing
+      # here with no comment at all (#383, run 49728670034).
+      - id: mid
+        if: matrix.route == 'issue' && steps.receipt.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.issue_number }}-mid
+          path: result
+      - if: matrix.route == 'issue' && steps.receipt.outcome == 'failure' && steps.mid.outcome == 'failure'
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:

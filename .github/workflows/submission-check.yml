@@ -374,8 +374,24 @@ jobs:
           path: artifacts/
           if-no-files-found: error
           retention-days: 30
-      - if: steps.gate.outputs.proceed == 'true'
-        run: python3 scripts/verifier.py verify_lean
+      # The kernel replay (task 49290141): verify_lean runs in the background, and this step returns when Comparator
+      # prints its replay marker (the statement and axiom checks passed) or when verify_lean ends first. The job then
+      # uploads a partial bundle ('-mid': the peaks so far in lean-partial.json, and the logs) and waits. A runner lost
+      # in the replay leaves that bundle. Lost before the marker, only '-pre' exists.
+      - id: lean
+        if: steps.gate.outputs.proceed == 'true'
+        run: python3 scripts/verifier.py verify_lean_start
+      # It must not end the job: verify_lean keeps running, and finalize would then hash a growing lean.log.
+      - if: steps.gate.outputs.proceed == 'true' && steps.lean.outputs.mid == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: verifier-receipt-and-logs-${{ github.run_id }}-${{ github.run_attempt }}-${{ inputs.issue_number }}-mid
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
+      - if: steps.gate.outputs.proceed == 'true' && steps.lean.outcome == 'success'
+        run: python3 scripts/verifier.py verify_lean_wait
       - if: always()
         env:
           BOS_RECEIPT_STAGE: lean

@@ -624,6 +624,14 @@ class ReceiptArtifactTests(unittest.TestCase):
         got=self.pick([self.FULL+'-lean',self.FULL+'-pre'])
         self.assertEqual((got['name'],got['partial']),(self.FULL+'-pre',True))
 
+    def test_the_mid_bundle_comes_before_the_pre_bundle(self):
+        # A runner lost in the replay left '-mid' and '-pre' (verifier.verify_lean_start): the later bundle wins.
+        got=self.pick([self.FULL+'-pre',self.FULL+'-mid'])
+        self.assertEqual((got['name'],got['partial'],got['id']),(self.FULL+'-mid',True,2))
+        self.assertEqual(self.pick([self.FULL+'-mid',self.FULL,self.FULL+'-pre'])['name'],self.FULL)
+        with self.assertRaises(ValueError):
+            self.pick([self.FULL+'-mid',self.FULL+'-mid',self.FULL+'-pre'])
+
     def test_neither_bundle_and_a_double_name_are_refused(self):
         for names in [[],[self.FULL+'-lean'],['verifier-receipt-and-logs-7-2-4'],[self.FULL,self.FULL],
                       [self.FULL+'-pre',self.FULL+'-pre']]:

@@ -45,6 +45,14 @@ print and parse in at most 60 s each. A failure stops setup before any submissio
 unpatched lean4export. When upstream merges both PRs, move the pin past them and delete the patches, the
 `lean4export_patches` entry and the self-test.
 
+**Before the in-core comparator move (task 49290141).** Lean v4.35.0 merged Comparator and lean4export into
+Lean core (`lake comparator`, `lake check`), and the standalone tools are deprecated. Our patches to the standalone
+tools cannot ride along. The move must answer each of them again: the two lean4export natlit patches above, the
+nanoda thread and stack patch (`patches/comparator-nanoda-threads.patch`), and the replay-marker flush
+(`patches/comparator-flush-replay-marker.patch`, Known limits, the `-mid` bundle). Without that flush, or an
+in-core tool that flushes the marker itself, the `-mid` bundle is never written and a runner lost in the replay
+leaves the `-pre` bundle only.
+
 ## What the workflow checks
 
 1. Fetch the pinned submission without running its scripts or Lake file.
@@ -126,7 +134,8 @@ It is an operation-count theorem, not a bit-complexity claim.
   `profiles/tools-v4.35.0.json` (`e3dcf30`) write `"num_threads": 4` into the nanoda config; the patch
   `patches/comparator-nanoda-threads.patch` (key `comparator_nanoda_patches`, applied in setup) reads
   `COMPARATOR_NANODA_THREADS` (1, 2 or 3; anything else keeps 4) and prints `nanoda kernel num_threads: N`, so the
-  receipt's `nanoda.log` shows it. `inside.py` sets the variable only from `control/nanoda-threads.txt`, which the
+  receipt's `nanoda.log` shows it. The same key of `profiles/tools-v4.35.0.json` also lists the
+  replay-marker flush patch (see Known limits, the `-mid` bundle). `inside.py` sets the variable only from `control/nanoda-threads.txt`, which the
   controller writes (1 to 4, any other content stops the check). After an `oom-kill` of the nanoda check with the build
   finished, the check starts again in a new unit with 2, then 1 threads (`NANODA_THREADS`), if the time left is at least the
   wall time of the killed attempt: each attempt repeats the export and the Lean replay, and a retry that cannot end would
@@ -744,6 +753,61 @@ axioms); the control and m1-m5 were refused at the axiom audit on `sorryAx`
   the check runs, and that receipt dies with the runner. It therefore does **not** say
   whether the host ran out of memory. That question needs the peak of a run that ends
   normally, or a run with a lower `MemoryMax` to compare against one without.
+- **The `-mid` bundle: a partial receipt from a runner lost in the replay** (task
+  49290141, Lead 2026-12-16). The three lost runners died long after the statement check
+  (#383: 48.5 minutes into the check, where #382's statement mismatch had stopped after
+  10.5 minutes), so the `-pre` bundle could not say whether the statement matched.
+  Comparator checks in this order: build and export both sides, the statement match
+  (`compareAt`), the axiom check, and then the Lean kernel replay, which it starts by
+  printing `Running Lean default kernel on solution.` (the replay marker). The check job
+  of the issue route therefore runs `verify_lean` in three steps: `verify_lean_start`
+  starts the unchanged `verifier.py verify_lean` in the background (GitHub stops a job's
+  leftover processes only at the end of the job) and returns when the sampler of the Lean
+  unit has seen the marker in `lean.log`, or when `verify_lean` has ended first. At the
+  marker the sampler writes `lean-partial.json`, and the job uploads `artifacts/` as
+  `verifier-receipt-and-logs-<run>-<attempt>-<issue>-mid` (30 days, as `-pre`; a failed
+  upload does not end the job, because `verify_lean` still runs and `finalize` would hash
+  a growing `lean.log`; the stronger fix, if a transient ever ends the job between the two
+  steps, is a `finalize` that waits for or stops the process in `verify-lean.pid` before
+  it hashes).
+  `verify_lean_wait` then waits for the exit code of `verify_lean` and ends with it. The
+  check, its sampler, its disk guard and its deadline stay in the one `verify_lean`
+  process; `launch_github` still starts each unit with `systemd-run --wait`. The report
+  job takes the bundles in the order full, `-mid`, `-pre`.
+  **Why we patch a trusted tool for this.** Comparator prints the marker with
+  `IO.println` and does not flush it. A test on the desktop (our own five-line Lean
+  program, Lean v4.35.0 and v4.34.1, stdout to a file and to a pipe) showed 0 bytes in
+  the file until the program ended. The replay runs in the same process, so without a
+  flush the marker reaches `lean.log` only after the replay. The earlier lines are in
+  order in old logs only because a child process starts after each of them.
+  `patches/comparator-flush-replay-marker.patch` adds one line after the marker,
+  `(← IO.getStdout).flush`, and nothing else: it changes no check and no result, only
+  when the line reaches the log. It is pinned by sha256, after the nanoda patch (key
+  `comparator_nanoda_patches`), in `profiles/tools-v4.35.0.json` ONLY, so the `-mid`
+  bundle exists only for the profiles on the v4.35.0 tools: grh-measure, and the
+  maintainer-only integer-factoring profile (`verify.yml`). Why only there (Lead,
+  2026-12-16): the gain we need is the GRH partial receipt, and it rides on these tools.
+  A patched Comparator that failed to compile would stop every run of its tools file at
+  setup, and `profiles/tools.json` serves every contributor board (Lean v4.34.1). Its
+  `Main.lean` is the same file and the patch applies there, but we hold no build of the
+  PATCHED Comparator on v4.34.1, only a test of the flush line in a small program.
+  Widening needs that build first. On the other tools files the marker arrives at the
+  end, the start step returns when `verify_lean` ends, and the job runs as before, with
+  no `-mid` bundle. The in-core comparator cannot take our patch (see Patched
+  lean4export, the in-core move).
+  **What the partial receipt does and does not prove.** `lean-partial.json` holds the
+  unit time of the marker and the peaks UP TO the marker: memory, swap, memory without
+  page cache, tasks, and the process phases, which cover the challenge build, both
+  exports, the statement match and the axiom check. If the runner dies in the replay, the
+  replay peak is still lost. So for a lower `MemoryMax` it tells whether the phases before
+  the replay fit, not whether the replay does. The marker in the log says that this run
+  passed the statement match and the axiom check, but it is a measurement for us and
+  never evidence: the submission's own build writes into the same log and can print the
+  same line, and no verdict, comment or site row reads `lean-partial.json`. A runner lost
+  before the marker still leaves the `-pre` bundle only: setup and provenance, no
+  measurement. Not covered: `pr_verify` (its verify step is not the same code path: it
+  continues on error and reports through `pr_submissions`, with no `-pre` bundle) and the
+  `github-chain` profiles.
 - Nanoda can end incomplete (time or memory limit); that does not prevent Lean
   Verified. Comparator replays the proof again in the nanoda pass. In the smoke,
   nanoda passed in 9164 s with a peak of 11.69 GB of the 14 GiB limit, and 25

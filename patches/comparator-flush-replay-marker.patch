@@ -1,0 +1,14 @@
+diff --git a/Main.lean b/Main.lean
+index fb9d77a..92aab2b 100644
+--- a/Main.lean
++++ b/Main.lean
+@@ -232,6 +232,9 @@ where
+ 
+ def runBuiltinKernel (solution : Export.ExportedEnv) : M (Option String) := do
+   IO.println "Running Lean default kernel on solution."
++  -- Big O Speedrun patch (bigospeedrun/verifier, task 49290141): flush, so the verifier sees this line in the log
++  -- while the replay runs, not only at exit. It changes no check and no result.
++  (← IO.getStdout).flush
+   let env ← Lean.mkEmptyEnvironment
+   let mut kernelEnv := env.toKernelEnv
+   let origConstMap := solution.constMap

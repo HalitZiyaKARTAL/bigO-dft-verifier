@@ -949,6 +949,36 @@ def process_phases(phases):
             for name, record in phases.items()}
 
 
+# Task 49290141 (Lead, 2026-12-16): a partial receipt from a check whose runner dies in the replay. GitHub lost the
+# runner of three check jobs (#334, #360, #383), each long after the statement check, and a lost runner runs no further
+# step. Comparator prints REPLAY_MARKER after the statement match (compareAt) and the axiom check passed, right before
+# the Lean kernel replay (Main.lean runBuiltinKernel); patches/comparator-flush-replay-marker.patch flushes it, so it is
+# in lean.log while the replay runs. When the sampler of the Lean unit sees it, it writes LEAN_PARTIAL: the peaks so far
+# and the unit time of the marker. The check job runs verify_lean in the background (verify_lean_start), uploads
+# artifacts/ as '-mid' when LEAN_PARTIAL exists, and then waits (verify_lean_wait). LEAN_PARTIAL is a measurement for
+# us, never evidence, and no verdict reads it: the submission's own build writes into the same log and can print the
+# same line.
+REPLAY_MARKER = b'\nRunning Lean default kernel on solution.\n'
+LEAN_PARTIAL = 'lean-partial.json'
+MARKER_READ_MAX = 4 * 1024**2
+
+
+def scan_for_marker(path, offset, tail):
+    """Reads at most MARKER_READ_MAX new bytes of the log from offset. Returns (found, next offset, tail to keep)."""
+    with path.open('rb') as f:
+        f.seek(offset)
+        chunk = f.read(MARKER_READ_MAX)
+    data = tail + chunk
+    return REPLAY_MARKER in data, offset + len(chunk), data[-(len(REPLAY_MARKER) - 1):]
+
+
+def write_lean_partial(record):
+    """Writes LEAN_PARTIAL in one rename, so the '-mid' upload never takes half a file."""
+    temporary = ART / ('.' + LEAN_PARTIAL + '.tmp')
+    temporary.write_text(json.dumps(record, indent=2, sort_keys=True) + '\n')
+    temporary.replace(ART / LEAN_PARTIAL)
+
+
 def launch_github(kernel, command_args, deadline, log_mode='w'):
     """One systemd-run unit per stage with its own caps; returns exit code, unit result, guard stop, start, usage."""
     swap_limit = kernel_swap_limit(kernel)
@@ -975,6 +1005,9 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
     start, peak, swap_peak, tasks_peak, guard_stop = time.monotonic(), 0, 0, 0, None
     nocache_peak, phases, applied = None, {}, None
     with (ART / f'{kernel}.log').open(log_mode) as log:
+        # The replay marker (task 49290141): only in the Lean unit, only once, from this attempt's part of the log.
+        marker = {'offset': (ART / f'{kernel}.log').stat().st_size, 'tail': b'',
+                  'done': kernel != 'lean' or (ART / LEAN_PARTIAL).exists()}
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         while proc.poll() is None:
             memory = Path('/sys/fs/cgroup/system.slice') / (unit + '.service') / 'memory.peak'
@@ -994,6 +1027,21 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             if kernel == 'lean':
                 try:  # a measurement only: no error in it may stop this loop and its disk guard
                     sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
+                except Exception:
+                    pass
+            if not marker['done']:
+                try:  # a measurement only, as above
+                    found, marker['offset'], marker['tail'] = scan_for_marker(ART / f'{kernel}.log', marker['offset'], marker['tail'])
+                    if found:
+                        marker['done'] = True
+                        write_lean_partial({
+                            'stage': 'replay_started', 'marker_seconds': round(time.monotonic() - start, 1),
+                            'sampled_peak_cgroup_bytes': peak, 'memory_limit_bytes': 14 * 1024**3,
+                            'sampled_peak_swap_bytes': swap_peak, 'swap_limit_bytes': swap_limit,
+                            'sampled_peak_tasks': tasks_peak, 'tasks_limit': TASKS_MAX,
+                            **({'sampled_peak_nocache_bytes': nocache_peak} if nocache_peak is not None else {}),
+                            **({'process_phases': process_phases(phases)} if phases else {})})
+                        print(f'{kernel}: replay marker seen at {round(time.monotonic() - start)} s, {LEAN_PARTIAL} written', flush=True)
                 except Exception:
                     pass
             if shutil.disk_usage(WORK).free < 1024**3:
@@ -1509,6 +1557,63 @@ def verify_lean():
     save(data)
 
 
+# Task 49290141: the check job runs verify_lean in three steps, so that a runner lost in the replay still leaves the
+# '-mid' bundle. verify_lean_start starts `verifier.py verify_lean` (the same phase as before, unchanged) in its own
+# session; GitHub stops a job's leftover processes only when the job ends, not at the end of a step. It returns when
+# LEAN_PARTIAL exists (step output mid=true: the workflow uploads artifacts/) or when verify_lean has ended (mid=false).
+# verify_lean_wait waits for the exit code file and ends with that code. The check, its sampler, its disk guard and its
+# deadline stay in the one verify_lean process.
+LEAN_EXIT = 'verify-lean.exit'
+LEAN_PID = 'verify-lean.pid'
+LEAN_OUT = 'verify-lean.out'
+LEAN_POLL_SECONDS = 5
+
+
+def detached_command(exit_file):
+    """verify_lean in a shell that writes its exit code in one rename when it ends."""
+    return ['/bin/sh', '-c', 'python3 "$0" verify_lean; echo $? > "$1.tmp" && mv "$1.tmp" "$1"',
+            str(Path(__file__).resolve()), str(exit_file)]
+
+
+def process_alive(pid):
+    """False when the process is gone or a zombie."""
+    try:
+        state = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
+    except (FileNotFoundError, IndexError, OSError):
+        return False
+    return state != 'Z'
+
+
+def verify_lean_start():
+    for path in [WORK / LEAN_EXIT, WORK / LEAN_PID, WORK / LEAN_OUT, ART / LEAN_PARTIAL]:
+        path.unlink(missing_ok=True)
+    with (WORK / LEAN_OUT).open('wb') as out:
+        proc = subprocess.Popen(detached_command(WORK / LEAN_EXIT), stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=subprocess.STDOUT, start_new_session=True)
+    (WORK / LEAN_PID).write_text(f'{proc.pid}\n')
+    print(f'verify_lean started in the background (pid {proc.pid})', flush=True)
+    while proc.poll() is None and not (ART / LEAN_PARTIAL).exists():
+        time.sleep(LEAN_POLL_SECONDS)
+    mid = proc.poll() is None
+    print('replay marker seen: the job uploads the partial bundle, then waits' if mid else
+          'verify_lean ended before the replay marker', flush=True)
+    if os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+            out.write(f"mid={'true' if mid else 'false'}\n")
+
+
+def verify_lean_wait():
+    pid = int((WORK / LEAN_PID).read_text())
+    while not (WORK / LEAN_EXIT).exists():
+        if not process_alive(pid) and not (WORK / LEAN_EXIT).exists():
+            raise RuntimeError('verify_lean ended without an exit code')
+        time.sleep(LEAN_POLL_SECONDS)
+    sys.stdout.write((WORK / LEAN_OUT).read_text(errors='replace')); sys.stdout.flush()
+    code = int((WORK / LEAN_EXIT).read_text())
+    if code:
+        raise SystemExit(code)
+
+
 def verify_nanoda():
     if nanoda_off(receipt()):
         data = receipt()
@@ -1681,7 +1786,7 @@ def finalize():
 
 
 def main():
-    parser = argparse.ArgumentParser(); parser.add_argument('phase', choices=['prepare', 'setup', 'build', 'pack', 'verify', 'unpack', 'verify_lean', 'verify_nanoda', 'finalize',
+    parser = argparse.ArgumentParser(); parser.add_argument('phase', choices=['prepare', 'setup', 'build', 'pack', 'verify', 'unpack', 'verify_lean', 'verify_lean_start', 'verify_lean_wait', 'verify_nanoda', 'finalize',
                                                                 'build_leg', 'build_pick'])
     phase = parser.parse_args().phase
     try:

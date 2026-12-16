@@ -1350,13 +1350,14 @@ RECEIPT_ARTIFACT_KEYS = ('id', 'name', 'digest', 'archive_url')
 def receipt_artifact():
     """The receipt bundle of this run. The check job uploads the full one after the kernels; before them it uploads
     the same folder as '<name>-pre' (task 49290141, 2026-12-16), so a check job whose runner is lost still leaves its
-    setup logs and provenance. 'partial' is True when only that earlier bundle exists. 'partial' is for the report job
+    setup logs and provenance, and when the replay starts it uploads it again as '<name>-mid' (verifier.verify_lean_start).
+    The order is full, '-mid', '-pre'. 'partial' is True when only an earlier bundle exists. 'partial' is for the report job
     only: the result envelope stores RECEIPT_ARTIFACT_KEYS, because the site compares that dict for equality
     (site data/direct_import.py, checked_receipt)."""
     run_id, attempt, number = os.environ['GITHUB_RUN_ID'], os.environ['GITHUB_RUN_ATTEMPT'], os.environ['ISSUE_NUMBER']
     name = f'verifier-receipt-and-logs-{run_id}-{attempt}-{number}'
     artifacts = api(f'actions/runs/{run_id}/artifacts?per_page=100')['artifacts']
-    for candidate, partial in [(name, False), (name + '-pre', True)]:
+    for candidate, partial in [(name, False), (name + '-mid', True), (name + '-pre', True)]:
         match = [a for a in artifacts if a['name'] == candidate and not a.get('expired')]
         if len(match) == 1:
             return {'id': match[0]['id'], 'name': candidate, 'digest': match[0].get('digest'), 'partial': partial,
@@ -1367,7 +1368,7 @@ def receipt_artifact():
 
 
 # What the check job leaves when its runner is lost (GitHub: "The hosted runner lost communication with the server"):
-# the '-pre' bundle only, whose receipt is still the one prepare wrote (status 'prepared'). There is no proof result,
+# the '-mid' or '-pre' bundle only, whose receipt is still the one prepare wrote (status 'prepared'). There is no proof result,
 # so the report job publishes NO result envelope and the issue stays open, with one comment that says so. The site
 # reads only bos-direct-v1 comments, so this comment changes nothing there.
 LOST_TEXT = ('No result: our check run ended without a receipt, most likely because GitHub lost its runner during the '
@@ -1377,7 +1378,7 @@ LOST_TEXT = ('No result: our check run ended without a receipt, most likely beca
 
 def report_runner_lost(selected, artifact, run_url):
     """The comment for a check job whose runner was lost. No envelope, no close, no record: there is no result."""
-    body = (f"{LOST_TEXT}\n\n[Setup logs of the lost run]({artifact['archive_url']}) \u00b7 [Workflow run]({run_url})\n\n"
+    body = (f"{LOST_TEXT}\n\n[Logs of the lost run]({artifact['archive_url']}) \u00b7 [Workflow run]({run_url})\n\n"
             'A pass checks the stated bound in the fixed model. It does not establish novelty, priority, authorship, '
             'or practical speed.')
     payload = {'issue_number': selected['issue_number'], 'body': body}

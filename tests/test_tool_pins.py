@@ -68,7 +68,8 @@ class ToolPinTests(unittest.TestCase):
         because comparator_patches also starts the segmented-check self-test (verifier.setup)."""
         for name in ['profiles/tools.json', 'profiles/tools-v4.35.0.json']:
             items = json.loads((v.ROOT / name).read_text())['comparator_nanoda_patches']
-            self.assertEqual([x['file'] for x in items], ['patches/comparator-nanoda-threads.patch'], name)
+            self.assertEqual(items[0]['file'], 'patches/comparator-nanoda-threads.patch', name)
+            self.assertEqual(len(items), 1 if name == 'profiles/tools.json' else 2, name)
             self.assertEqual(v.digest(v.ROOT / items[0]['file']), items[0]['sha256'], name)
         for name in ['profiles/anthropic-tools.json', 'profiles/tools-v4.33.0-rc2.json', 'profiles/tools-chain.json']:
             self.assertNotIn('comparator_nanoda_patches', json.loads((v.ROOT / name).read_text()), name)
@@ -80,6 +81,29 @@ class ToolPinTests(unittest.TestCase):
         # The two pinned Main.lean files are the same, so one patch fits both (checked on the clones, 2026-11-23).
         self.assertEqual(json.loads((v.ROOT / 'profiles/tools.json').read_text())['comparator'], 'd03acab154d269c06e60e4de7e4cc85deebff94b')
         self.assertEqual(json.loads((v.ROOT / 'profiles/tools-v4.35.0.json').read_text())['comparator'], 'e3dcf3083fc53d44b27a4431fabf7d43181583f5')
+
+
+    def test_the_replay_marker_flush_patch_adds_one_flush_and_nothing_else(self):
+        """Task 49290141 (Lead, 2026-12-16): Comparator prints "Running Lean default kernel on solution." with no flush, so
+        the line stayed in the buffer until exit (desktop test, Lean v4.35.0 and v4.34.1). The patch adds one flush after
+        it, after the nanoda patch, on the v4.35.0 Comparator only (Lead, 2026-12-16: the narrow form; tools.json waits for
+        a build of the patched Comparator on v4.34.1). It removes no line and adds no other code."""
+        items = json.loads((v.ROOT / 'profiles/tools-v4.35.0.json').read_text())['comparator_nanoda_patches']
+        self.assertEqual([x['file'] for x in items], ['patches/comparator-nanoda-threads.patch',
+                                                      'patches/comparator-flush-replay-marker.patch'])
+        self.assertEqual(v.digest(v.ROOT / items[1]['file']), items[1]['sha256'])
+        for name in ['profiles/tools.json', 'profiles/anthropic-tools.json', 'profiles/tools-v4.33.0-rc2.json', 'profiles/tools-chain.json']:
+            self.assertNotIn('comparator-flush-replay-marker', (v.ROOT / name).read_text(), name)
+        lines = (v.ROOT / items[1]['file']).read_text().splitlines()
+        changed = [line for line in lines if line[:1] in '+-' and not line.startswith(('+++', '---'))]
+        code = [line for line in changed if not line.startswith('+  --')]
+        self.assertEqual(code, ['+  (\u2190 IO.getStdout).flush'])
+        self.assertTrue(all(line.startswith('+') for line in changed))
+        self.assertEqual(len(changed), 3)
+        at = lines.index('+  (\u2190 IO.getStdout).flush')
+        self.assertEqual(lines[at - 3], '   IO.println "Running Lean default kernel on solution."')
+        self.assertIn('def runBuiltinKernel', lines[at - 4])
+        self.assertEqual(v.REPLAY_MARKER, b'\nRunning Lean default kernel on solution.\n')
 
 
 if __name__ == '__main__':
