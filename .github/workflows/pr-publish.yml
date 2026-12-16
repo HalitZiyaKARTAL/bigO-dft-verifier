@@ -18,7 +18,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Validate artifact, run identity, complete diff, and immutable head
+      # An in_progress event runs the Lean-checkpoint watcher (live_publish.watch, minutes to hours, a heartbeat line every
+      # 10 minutes); a completed event validates and publishes the final result (Lead, 2026-12-16: the one name read as a hang).
+      - name: ${{ github.event.action == 'in_progress' && 'Watch for the Lean checkpoint (heartbeat every 10 minutes, ends with the run or after 330 minutes)' || 'Validate artifact, run identity, complete diff, and immutable head' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/live_publish.py

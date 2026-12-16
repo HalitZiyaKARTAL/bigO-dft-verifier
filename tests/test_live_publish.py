@@ -1,3 +1,5 @@
+import io
+from contextlib import redirect_stdout
 import json
 import os
 from pathlib import Path
@@ -142,6 +144,15 @@ class WatcherTests(unittest.TestCase):
         # A non-chain issue with no checkpoint: one poll per minute of the fake clock until the 330-minute deadline, then it returns.
         polls=self.run_watch({208:self.submission('dft')},clock=[0]+[60*k for k in range(1,400)])
         self.assertEqual(len(polls),329)
+
+    def test_heartbeat_every_ten_minutes(self):
+        # One line at the start and one per HEARTBEAT_SECONDS of the fake clock, each with the run, the items and the deadline.
+        out=io.StringIO()
+        with redirect_stdout(out):
+            self.run_watch({208:self.submission('dft')},clock=[0]+[60*k for k in range(1,400)])
+        beats=[l for l in out.getvalue().splitlines() if l.startswith('watching run 123 attempt 1')]
+        self.assertEqual(len(beats),33)
+        self.assertRegex(beats[0],r'^watching run 123 attempt 1 for the Lean checkpoint of \[208\]; deadline \d{4}-\d\d-\d\dT\d\d:\d\dZ$')
 
     def test_completed_run_ends_watch(self):
         self.assertEqual(len(self.run_watch({208:self.submission('dft')},status='completed')),1)

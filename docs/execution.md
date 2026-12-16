@@ -550,7 +550,9 @@ profile, the `lean` and `nanoda` units run with `CPUWeight=20` and `IOWeight=10`
 units fill their 14 GiB RAM cap and swap for the whole check (#360, run 49554798198: the Lean unit at the cap for
 305 min, swap peak 32.2 GiB), and two check jobs of this profile ended with no receipt, the runner lost (#334; #360,
 run 49161785215). The weights give the runner agent and the OS their share of CPU and I/O under swap I/O. The RAM cap
-stays 14G: a lower cap moves more to swap, and #360's Lean check already used 91% of the job deadline. The cause of
+stays 14G: a lower cap moves more to swap, and #360's Lean check already used 91% of the job deadline. GRH (#386, run
+49754436802) held 13.17 GB without page cache in its Lean unit (94% of the cap): a 12G cap would not fit it, so the
+cap stays 14G for grh-measure too (Lead, 2026-12-16). The cause of
 the lost runners is not recorded (GitHub reports only "lost communication"; the job logs and receipts are gone), and
 memory pressure is one named cause, so the same units also get `OOMScoreAdjust=500`: a host-wide OOM kill takes the
 check, not the runner agent. The weights act only when the kernel's CPU and I/O controllers are on for the unit, so
@@ -725,6 +727,11 @@ axioms); the control and m1-m5 were refused at the axiom audit on `sorryAx`
   So only the final report posts. At its deadline the watcher ends without an
   error (task 66e344fc). It does not wait for an issue on a check chain: a chain
   uploads no Lean checkpoint, so only the final report posts for it too.
+- A watcher prints a heartbeat every 10 minutes ("watching run R attempt A for the Lean checkpoint of [N]; deadline
+  T"), and its step is named "Watch for the Lean checkpoint ..." on an in_progress event (Lead, 2026-12-16: three
+  silent watchers of #384, one per in_progress event, read as a hang for ~4 h). GitHub sends an in_progress event at
+  the start of the run and again as its jobs start, so several watchers of one run are normal; comment_once keeps one
+  comment.
 - The queue lease is held for the whole split run: `queue_lease.acquire` has no
   time limit, and the run takes up to about 2 x 350 minutes.
 - GitHub can lose the runner of a check job ("The hosted runner lost communication with

@@ -84,11 +84,17 @@ def publish_issue(run, artifact):
     s.comment_once(number,f"Lean checkpoint recorded: {status}. This checkpoint does not include the final nanoda result.\n\n[Lean checkpoint receipt and logs]({url}) · [Current workflow results](https://github.com/{s.REPOSITORY}/actions/runs/{run['id']})",p.api)
 
 
+HEARTBEAT_SECONDS=600
+
+
 def watch():
     event=json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     run_id=event['workflow_run']['id'];attempt=event['workflow_run']['run_attempt']
     seen=set();done=set();expected=None;silent=set();unwatched=set();deadline=time.monotonic()+330*60
-    while time.monotonic()<deadline:
+    # A heartbeat every HEARTBEAT_SECONDS (Lead, 2026-12-16): a watcher prints nothing else while it waits, and three
+    # silent watchers of #384 read as a hang for ~4 h. It names the run, the items still waited for and the deadline.
+    deadline_utc=time.strftime('%Y-%m-%dT%H:%MZ',time.gmtime(time.time()+330*60));beat=None
+    while (now:=time.monotonic())<deadline:
         run=p.api(f'actions/runs/{run_id}')
         p.validate_run_identity(run,allow_running=True)
         if run['run_attempt']!=attempt:
@@ -120,6 +126,10 @@ def watch():
             seen.add(artifact['id']);done.add(int(match[2]))
         if run['status']=='completed' or (expected is not None and expected-unwatched<=done):
             return
+        if beat is None or now>=beat:
+            waiting=sorted(expected-unwatched-done) if expected is not None else 'the selection (not read yet)'
+            print(f'watching run {run_id} attempt {attempt} for the Lean checkpoint of {waiting}; deadline {deadline_utc}',flush=True)
+            beat=now+HEARTBEAT_SECONDS
         time.sleep(20)
     # Not a failure: a checkpoint after 330 minutes cannot post, and the final report of the
     # completed event posts the result (docs/execution.md, Known limits).
