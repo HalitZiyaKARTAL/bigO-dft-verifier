@@ -27,7 +27,9 @@ A new challenge or toolchain requires a reviewed repository change.
 ## Patched lean4export
 
 `profiles/tools.json` pins lean4export `076e8e5` plus two patches, each pinned by sha256 in
-`lean4export_patches` and applied in order with `git apply --check` first:
+`lean4export_patches` and applied in order with `git apply --check` first. `profiles/anthropic-tools.json`
+(3SUM, APSP, average sensitivity, prime gaps, integer-factoring-sqrtlog, all on Lean v4.33.1) applies the same two
+files to its lean4export `15f6055` since 2026-12-16:
 
 - `patches/lean4export-pr52-natlit-print.patch`: [lean4export PR #52](https://github.com/leanprover/lean4export/pull/52)
   by lordwilsonDev as is (upstream head `21deacbe`). `Nat.repr` prints a natural number one digit at a time,
@@ -41,9 +43,16 @@ Why: verifier#187 has natVal literals of 1.9 M digits. Without the patches, its 
 (task b1457f08, Measurements 1b-1d, 2026-11-11/12). After `build-comparator`, setup builds
 `tests/lean/NatTest.lean` against a copy of the patched source and runs it (`nattest`): both functions must equal
 Lean's own on edge cases, values next to powers of ten and random digit strings, and a 1.9 M-digit value must
-print and parse in at most 60 s each. A failure stops setup before any submission code. Other tool files keep
-unpatched lean4export. When upstream merges both PRs, move the pin past them and delete the patches, the
-`lean4export_patches` entry and the self-test.
+print and parse in at most 60 s each. A failure stops setup before any submission code.
+
+The patches on `anthropic-tools.json` (Lead GO, 2026-12-16): verifier#384 (3SUM) timed out in its Lean unit while
+the unpatched lean4export `15f6055` exported the solution for 5 h 27 min on one CPU (run 49746528802). Both patch
+files apply cleanly to `15f6055`. We built them as setup does, with Comparator `3927ad3` (which imports
+`Export.Parse`) and `lake build lean4export comparator` on Lean v4.33.1 on the desktop (leanprover sources only,
+21 jobs), and `nattest` passed (1,893,865 digits: print 196 ms, parse 250 ms). A test holds that every board on
+`anthropic-tools.json` uses Lean v4.33.1; a board there on another toolchain needs this build repeated first.
+`tools-v4.35.0.json` and `tools-v4.33.0-rc2.json` keep unpatched lean4export. When upstream merges both PRs,
+move the pins past them and delete the patches, the `lean4export_patches` entries and the self-test.
 
 **Before the in-core comparator move (task 49290141).** Lean v4.35.0 merged Comparator and lean4export into
 Lean core (`lake comparator`, `lake check`), and the standalone tools are deprecated. Our patches to the standalone

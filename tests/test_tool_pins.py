@@ -35,15 +35,22 @@ class ToolPinTests(unittest.TestCase):
 
     def test_lean4export_patches_match_their_pins(self):
         """profiles/tools.json patches lean4export 076e8e5 with PR #52 (print) and PR #60 (parse); docs/execution.md,
-        Patched lean4export. Drop them when upstream merges both and the pin moves past them."""
-        pins = json.loads((v.ROOT / 'profiles/tools.json').read_text())
-        self.assertEqual(pins['lean4export'], '076e8e57707e813375e8f9da8bf989799ace9680')
-        self.assertEqual([x['file'] for x in pins['lean4export_patches']],
-                         ['patches/lean4export-pr52-natlit-print.patch', 'patches/lean4export-natlit-parse.patch'])
-        for item in pins['lean4export_patches']:
-            self.assertEqual(v.digest(v.ROOT / item['file']), item['sha256'], item['file'])
-        for name in ['profiles/anthropic-tools.json', 'profiles/tools-v4.35.0.json', 'profiles/tools-v4.33.0-rc2.json']:
+        Patched lean4export. Since 2026-12-16 (Lead GO, #384) profiles/anthropic-tools.json patches its lean4export
+        15f6055 with the same two files. Drop them when upstream merges both and the pins move past them."""
+        for name, pin in [('profiles/tools.json', '076e8e57707e813375e8f9da8bf989799ace9680'),
+                          ('profiles/anthropic-tools.json', '15f6055e299ad5b89345e533cc2192f4cc00f659')]:
+            pins = json.loads((v.ROOT / name).read_text())
+            self.assertEqual(pins['lean4export'], pin, name)
+            self.assertEqual([x['file'] for x in pins['lean4export_patches']],
+                             ['patches/lean4export-pr52-natlit-print.patch', 'patches/lean4export-natlit-parse.patch'], name)
+            for item in pins['lean4export_patches']:
+                self.assertEqual(v.digest(v.ROOT / item['file']), item['sha256'], item['file'])
+        for name in ['profiles/tools-v4.35.0.json', 'profiles/tools-v4.33.0-rc2.json']:
             self.assertNotIn('lean4export_patches', json.loads((v.ROOT / name).read_text()), name)
+        # The patched 15f6055 + Comparator 3927ad3 was built and its NatTest passed on Lean v4.33.1 only (desktop,
+        # 2026-12-16). A board on that tool file with another toolchain needs that build repeated first.
+        self.assertEqual({p['lean_toolchain'] for p in profiles() if p.get('tools_file') == 'profiles/anthropic-tools.json'},
+                         {'leanprover/lean4:v4.33.1'})
         self.assertTrue((v.ROOT / 'tests/lean/NatTest.lean').is_file())
 
     def test_the_chain_tool_file_is_tools_json_plus_the_comparator_patch(self):
