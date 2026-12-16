@@ -18,6 +18,17 @@ relation strict-upper-bound. Its gate key adds C rounded up to 4 decimals (Nil, 
 4e460e8c): an attained 1/2 ranks first, then the rate rows (a smaller rounded C first),
 then an open 1/2 with no C. An equal rounded C is a tie. The record snapshot gives
 `rate_constant`, the rounded C of its leaders, when they have one.
+On dft, a Bound can also be a k bound (Nil, ask 3a41d3fe, 2026-12-16; the form is agreed
+with the site): `loglogpow:K` states one program with work O(n sqrt(log n) (log log n)^K)
+(attained K), and `loglogpow:K+` states one program with work O(n sqrt(log n) (log log n)^(K+e))
+for every e > 0 (endpoint K, such as `loglogpow:5/2+`). K is a positive integer or a reduced
+fraction p/q, with the digit limit of dft; K = 0 only as `loglogpow:0+`. The row has score 1/2
+with relation strict-upper-bound. The Lean target is the rate target's shape with
+`Real.log (Real.log (n : ℝ)) ^ ((p : ℝ) / q)`, and for the endpoint `∀ e : ℝ, 0 < e →` after
+the program and `+ e` in the exponent. The gate key uses the EXACT K (Nil, ask 811868e2,
+2026-12-16; 4 decimals are for display only): a k row ranks above every rate row, a smaller K
+first, and at an equal K the attained row before the endpoint row. An equal K and relation is a
+tie. The record snapshot gives `k_exponent` (exact) and `k_relation` of its leaders.
 The parser always selects `Race.bound`; users cannot select a toolchain,
 challenge, theorem, dependency, author credit, or verification policy.
 

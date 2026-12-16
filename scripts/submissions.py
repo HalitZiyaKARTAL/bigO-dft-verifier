@@ -73,6 +73,60 @@ def dft_rate(submission):
     return rate_constant(bound[len(RATE):])
 
 
+# Exact DFT k rows (Nil, ask 3a41d3fe, 2026-12-16; form agreed with the site, BOS DFT Key): the bound "loglogpow:K"
+# states work O(n sqrt(log n) (log log n)^K) for one program (ATTAINED K); "loglogpow:K+" states that one program has
+# work O(n sqrt(log n) (log log n)^(K+e)) for every e > 0 (ENDPOINT K, the order of the quantifiers in #367's
+# Pro9.B10.Q64.fiveHalf). Both are n log^{1/2+o(1)} n: score 1/2 with relation strict-upper-bound, as a rate row. K is
+# a positive integer or a reduced fraction p/q with the digit limit of dft; K = 0 only as an ENDPOINT ("loglogpow:0+"):
+# an attained 0 is the attained 1/2 row, which has its own form. The text is the normal form; the trailing "+" is the
+# only endpoint marker.
+KPOW = 'loglogpow:'
+
+
+def k_bound(text):
+    """(K, endpoint) of the text after KPOW, as in "5/2+", or ValueError."""
+    digits = bound_digits('dft')
+    endpoint = isinstance(text, str) and text.endswith('+')
+    k = text[:-1] if endpoint else text
+    if not isinstance(k, str) or not re.fullmatch(rf'(?:0|[1-9][0-9]{{0,{digits - 1}}})(?:/[1-9][0-9]{{0,{digits - 1}}})?', k) \
+            or str(Fraction(k)) != k or (k == '0' and not endpoint):
+        raise ValueError(f'the exponent K must be a positive integer or a reduced fraction p/q (no decimals), with at most '
+                         f'{digits} digits in each, and a trailing + for "every K+e"; K = 0 only as 0+')
+    return Fraction(k), endpoint
+
+
+def dft_k(submission):
+    """(K, endpoint) of a dft k submission ("loglogpow:K" or "loglogpow:K+"), else None."""
+    bound = submission['bound']
+    if submission['problem'] != 'dft' or not isinstance(bound, str) or not bound.startswith(KPOW):
+        return None
+    return k_bound(bound[len(KPOW):])
+
+
+K_RELATIONS = ('attained', 'endpoint')
+
+
+def dft_key(row):
+    """Third key of a dft board row or record (Nil, ask 811868e2, 2026-12-16: EXACT K for the key, 4 decimals only on
+    display), as the site's direct_import.dft_key: the kind first, k (2) > C (1) > none (0), as max wins on dft; then a
+    smaller value: C rounded up to RATE_PLACES decimals (rate_key), K exact; at an equal K, attained (1) before
+    endpoint (0). A row with k_exponent or k_relation is a k row and needs both, and no rate_constant."""
+    if row.get('k_exponent') is None and row.get('k_relation') is None:
+        return rate_key(row.get('rate_constant'))
+    text, relation = row.get('k_exponent'), row.get('k_relation')
+    if row.get('rate_constant') is not None or relation not in K_RELATIONS or not isinstance(text, str) or text.endswith('+'):
+        raise ValueError('Invalid k row')
+    k, _ = k_bound(text + ('+' if relation == 'endpoint' else ''))
+    return (2, -k, 1 if relation == 'attained' else 0)
+
+
+def dft_key_fields(key):
+    """The record fields of a dft third key (dft_key): k_exponent and k_relation, rate_constant, or none."""
+    if key[0] == 2:
+        return {'k_exponent': str(-key[1]), 'k_relation': 'attained' if key[2] else 'endpoint'}
+    return {'rate_constant': str(-key[1])} if key != (0, 0) else {}
+
+
 # Contingency tables (verifier #371, Lead 2026-12-14): the trusted statement is Bound p A, the inverse gap bound A d^p. The
 # form takes "A*d^p", or a bare "A", which keeps its meaning from #321: p = 17 (CT_DEGREE). p is a whole number from 0 to
 # CT_DEGREE, written without leading zeros; A is a reduced rational with the digit limit of the problem. The board ranks a
@@ -230,6 +284,9 @@ def validate_submission(value):
         bound, bound_text = None, value['bound']
     elif dft_rate(value) is not None:
         # A rate bound "sqrtloglog:C" (RATE); the text is already the normal form.
+        bound, bound_text = None, value['bound']
+    elif dft_k(value) is not None:
+        # A k bound "loglogpow:K" or "loglogpow:K+" (KPOW); the text is already the normal form.
         bound, bound_text = None, value['bound']
     elif value['problem'] == CT:
         # "A" or "A*d^p" (ct_bound); the text is already the normal form. The range ends at (CT_DEGREE, maximum).
@@ -503,6 +560,27 @@ theorem Race.bound :
       (fun n : ℕ => (W n : ℝ)) =O[atTop]
         (fun n : ℕ => (n : ℝ) * Real.sqrt (Real.log (n : ℝ)) *
           Real.exp ((({p} : ℝ) / {q}) * Real.sqrt (Real.log (Real.log (n : ℝ))))) := by
+  sorry
+'''
+        return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
+    k = dft_k(submission)
+    if k is not None:
+        # The rate target's shape, with (log log n)^K for its exp term; the ENDPOINT form quantifies e after the program.
+        (p, q), endpoint = k[0].as_integer_ratio(), k[1]
+        if endpoint:
+            claim = f'''      ∀ e : ℝ, 0 < e →
+        (fun n : ℕ => (W n : ℝ)) =O[atTop]
+          (fun n : ℕ => (n : ℝ) * Real.sqrt (Real.log (n : ℝ)) *
+            Real.log (Real.log (n : ℝ)) ^ (({p} : ℝ) / {q} + e))'''
+        else:
+            claim = f'''      (fun n : ℕ => (W n : ℝ)) =O[atTop]
+        (fun n : ℕ => (n : ℝ) * Real.sqrt (Real.log (n : ℝ)) *
+          Real.log (Real.log (n : ℝ)) ^ (({p} : ℝ) / {q}))'''
+        target = f'''open OAI.PowerSaving Filter Asymptotics
+
+theorem Race.bound :
+    ∃ order solve W, DFTProgram order solve W ∧
+{claim} := by
   sorry
 '''
         return base + '\n-- Big O Speedrun exact-bound target; generated from validated integers.\n' + target
@@ -817,14 +895,15 @@ def current_record(problem, issue_url):
                 'checked_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')}
     # Mirrors the site comparison (site data/direct_import.py open_rank): exact score
     # first, and an open endpoint is weaker than an attained value at the same score. On dft a rate row (RATE) is
-    # better than an open 1/2 with no C, and a smaller C rounded up to 4 decimals is better (rate_key).
-    rate = lambda r: r.get('rate_constant') if problem == 'dft' else None
+    # better than an open 1/2 with no C, and a smaller C rounded up to 4 decimals is better; a k row (KPOW) is better
+    # than both, a smaller exact K is better, and at an equal K attained before endpoint (dft_key).
     key = lambda r: (Fraction(r['score']), open_rank(problem) if r.get('score_relation') == 'strict-upper-bound' else 0,
-                     rate_key(rate(r)))
+                     dft_key(r) if problem == 'dft' else (0, 0))
     best = (max if problem in HIGHER else min)(records, key=key)
     leaders = [r for r in records if key(r) == key(best)]
-    # The record gives the rounded C of the leaders (the key), as the site's current_record_gate.
-    extra = {} if rate(best) is None else {'rate_constant': str(-key(best)[2][1])}
+    # The record gives the third key of the leaders (the rounded C, or the exact K and its relation), as the site's
+    # current_record_gate.
+    extra = dft_key_fields(key(best)[2]) if problem == 'dft' else {}
     return {'schema_version': 1, 'score': str(Fraction(best['score'])), **extra,
             'score_relation': best.get('score_relation', 'attained'),
             'leader_ids': sorted(r['id'] for r in leaders),
@@ -884,13 +963,15 @@ def qualifies_for_run(submission, record):
         if candidate == current:
             return record.get('any_lean_verified_at_bound') is False
         return candidate < current
-    rate = dft_rate(submission)
+    rate, k = dft_rate(submission), dft_k(submission)
     if rate is not None:
         candidate = (RATE_SCORE, open_rank('dft'), (1, -rate_rounded(rate)))
+    elif k is not None:
+        candidate = (RATE_SCORE, open_rank('dft'), (2, -k[0], 0 if k[1] else 1))
     else:
         candidate = (Fraction(submission['bound']), 0, (0, 0))
     current = (Fraction(record['score']), open_rank(submission['problem']) if record['score_relation'] == 'strict-upper-bound' else 0,
-               rate_key(record.get('rate_constant')) if submission['problem'] == 'dft' else (0, 0))
+               dft_key(record) if submission['problem'] == 'dft' else (0, 0))
     if candidate == current:
         # A tie with a Lean Verified leader starts no run; a tie with the baseline (no Lean
         # Verified row yet) does. Missing evidence metadata cannot authorize a costly run.
