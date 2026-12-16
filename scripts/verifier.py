@@ -301,10 +301,9 @@ def source_root_options(profile):
 
 # The challenge and audit libraries of our own lakefile (Lead, 2026-12-15, task 49290141). By default they get only the
 # package options (autoImplicit = false). A statement that is a copy of an upstream file must elaborate as that file
-# does upstream: the GRH measuring run #373 (run 49411373007) refused "Const does not match between challenge and target
-# 'DirichletLZerosOnLine'" on a byte copy of src/Statements.lean, with the same Mathlib and toolchain. Upstream
-# elaborates that file with its package options (maxSynthPendingDepth = 3 can change which instance terms the
-# elaborator finds); our challenge library did not have them.
+# does upstream, and option-dependent elaboration (maxSynthPendingDepth = 3 can change which instance terms the
+# elaborator finds) needs the upstream options. They were not the cause of the GRH mismatch of #373/#382: that was a
+# copy of one definition without the definitions before it (docs/execution.md, copied statements).
 CHALLENGE_ROOTS = ['VerifierChallenge', 'VerifierAudit']
 
 

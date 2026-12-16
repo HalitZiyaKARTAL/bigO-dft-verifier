@@ -3,9 +3,10 @@
 maintainer smoke (test_only, silent) can run it. It exists to measure what the Generalized Riemann Hypothesis
 proof costs in our own jobs, because a deterministic-factoring submission imports that proof.
 
-The statement file is the statement of `LFunction_eq_zero_re` of leanprover-community/riemann-hypothesis at
-2d39be8e (Apache-2.0), with its one definition copied byte for byte from that repository's src/Statements.lean,
-as its own Challenge.lean states it for Comparator."""
+The statement file starts with a byte copy of the WHOLE src/Statements.lean of leanprover-community/riemann-hypothesis
+at 2d39be8e (Apache-2.0), then states `LFunction_eq_zero_re` with sorry, as that repository's own Challenge.lean does
+for Comparator. A copy of the one definition alone was refused (smokes #373, #382): Lean shares auxiliary proof
+constants with the definitions before it in the same module (task 49290141)."""
 import hashlib
 import json
 from pathlib import Path
@@ -20,7 +21,12 @@ KEY = 'grh-measure'
 COMMIT = '2d39be8e0f21c2e58b067f6e70e6d21dc63a4c99'
 PROFILE = json.loads((v.ROOT / 'profiles/direct.json').read_text())[KEY]
 CHALLENGE = v.ROOT / 'challenges/grh-measure/Statement.lean'
-# src/Statements.lean of the GRH repository at that commit, byte for byte.
+# src/Statements.lean of the GRH repository at that commit: its sha256 and size (fetched 2026-12-15 from
+# raw.githubusercontent.com/leanprover-community/riemann-hypothesis/2d39be8e.../src/Statements.lean).
+UPSTREAM_STATEMENTS_SHA256 = '79ef7ca776e42abe1f46caee13ea09bd19f1e2d0b1620d8d5d200258f33b47bf'
+UPSTREAM_STATEMENTS_BYTES = 783
+UPSTREAM_DEFS = ['def RiemannZetaZerosOnLine : Prop :=', 'def DirichletLNonvanishingRightOfHalf : Prop :=',
+                 'def DirichletLZerosOnLine : Prop :=', 'def PrimitiveDirichletLZerosOnLine : Prop :=']
 UPSTREAM_DEF = ('def DirichletLZerosOnLine : Prop :=\n'
                 '  ∀ (N : ℕ) [NeZero N] (χ : DirichletCharacter ℂ N) (s : ℂ),\n'
                 '    0 < s.re → s.re < 1 → DirichletCharacter.LFunction χ s = 0 → s.re = 1 / 2\n')
@@ -29,15 +35,26 @@ UPSTREAM_THEOREM = 'theorem LFunction_eq_zero_re : DirichletLZerosOnLine := by\n
 
 
 class StatementTests(unittest.TestCase):
-    def test_the_file_is_mathlib_the_copied_definition_and_the_stub(self):
-        text = CHALLENGE.read_text()
+    def test_the_file_is_the_whole_upstream_statement_file_then_the_stub(self):
+        data = CHALLENGE.read_bytes()
+        # The statement part is byte-equal to the pinned upstream file: every definition before the target, in the
+        # same order, so Lean shares the same auxiliary proof constants as upstream (task 49290141).
+        head = data[:UPSTREAM_STATEMENTS_BYTES]
+        # Byte-equal to the WHOLE upstream file, its header (imports and any namespace, open or variable lines)
+        # included: an auxiliary proof name can depend on every declaration before it (Reviewer, 2026-12-15).
+        self.assertEqual(hashlib.sha256(head).hexdigest(), UPSTREAM_STATEMENTS_SHA256)
+        self.assertEqual(len(data) > UPSTREAM_STATEMENTS_BYTES, True)
+        text = data.decode()
         self.assertTrue(text.startswith('import Mathlib\n'))
-        self.assertIn(UPSTREAM_DEF, text)
+        self.assertIn(UPSTREAM_DEF, head.decode())
         self.assertTrue(text.endswith(UPSTREAM_THEOREM))
-        # Nothing else is claimed or proved here.
+        # After the copy: one comment block and the stub only. Nothing else is declared, claimed or proved here.
+        tail = text[len(head.decode()):]
+        self.assertEqual(tail.count('-/'), 1)
+        self.assertEqual(tail.split('-/')[1].strip(), UPSTREAM_THEOREM.strip())
         lines = text.splitlines()
         self.assertEqual([l for l in lines if l.startswith('theorem ')], [UPSTREAM_THEOREM.splitlines()[0]])
-        self.assertEqual([l for l in lines if l.startswith('def ')], [UPSTREAM_DEF.splitlines()[0]])
+        self.assertEqual([l for l in lines if l.startswith('def ')], UPSTREAM_DEFS)
         self.assertNotIn('axiom', text)
 
     def test_the_profile_pins_the_file_by_hash(self):
@@ -87,8 +104,8 @@ class ProfileTests(unittest.TestCase):
         self.assertTrue(low <= PROFILE['source_lean_options']['maxHeartbeats'] <= high)
         text = v.lakefile(PROFILE['source_roots'] + ['VerifierChallenge', 'VerifierAudit'], PROFILE['manifest_file'], False,
                           v.source_root_options(PROFILE))
-        # The challenge and audit libraries get the same options (task 49290141, 2026-12-15): #373 refused
-        # DirichletLZerosOnLine because our copy of src/Statements.lean elaborated without maxSynthPendingDepth = 3.
+        # The challenge and audit libraries get the same options (task 49290141, 2026-12-15), so option-dependent
+        # elaboration stays equal to upstream. They were not the cause of the #373 mismatch (see StatementTests).
         self.assertEqual(PROFILE['challenge_lean_options'], PROFILE['source_lean_options'])
         for root in PROFILE['source_roots'] + ['VerifierChallenge', 'VerifierAudit']:
             self.assertIn('[[lean_lib]]\nname = "%s"\n[lean_lib.leanOptions]\n' % root, text)

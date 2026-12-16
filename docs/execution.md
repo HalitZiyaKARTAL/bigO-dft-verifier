@@ -71,11 +71,19 @@ lakefile, with only the package option `autoImplicit = false`. A profile whose s
 file may set `challenge_lean_options` (task 49290141, 2026-12-15): those two libraries then get these Lean options.
 `prepare` refuses the key unless it names only reviewed options (`LEAN_OPTION_NAMES`) and EQUALS the options of one
 of the profile's own submission or dependency roots, so the statement can only elaborate as an upstream file of the
-same build does; the key adds no option of its own. Why: the GRH measuring run #373 (run 49411373007) refused
-"Const does not match between challenge and target 'DirichletLZerosOnLine'" on a byte copy of `src/Statements.lean`
-with the same Mathlib and toolchain. Upstream elaborates that file with its package options (`maxSynthPendingDepth =
-3` can change which instance terms the elaborator finds), and its own `Challenge.lean` imports the file instead of
-copying it. Only `grh-measure` has the key.
+same build does; the key adds no option of its own. It keeps option-dependent elaboration equal to upstream. It was
+NOT the cause of the GRH mismatch below (a local test gave equal constants with and without the options). Only
+`grh-measure` has the key.
+
+A trusted statement whose TARGET constant comes from an upstream file (the GRH measuring run; integer factoring)
+is a byte copy of that whole file, header included, with nothing inserted before or between its declarations, or
+Comparator refuses it. Lean moves a proof subterm of a definition into an auxiliary constant
+`<decl>._proof_1` and reuses an identical one of an earlier definition in the same module, so the same definition
+text names another constant when the definitions before it differ. The GRH smokes #373 (run 49411373007) and #382
+(run 49705572597) refused "Const does not match between challenge and target 'DirichletLZerosOnLine'" for a copy of
+that one definition; a copy of the whole `src/Statements.lean` gave an equal constant (desktop test 2026-12-15, Lean
+v4.34.1; repro in the BOS notes). An upstream `Challenge.lean` that imports its statement file never meets this. A race challenge is not affected:
+the submission's own statement file is a byte copy of our challenge file, so both sides have the same module order.
 
 The trusted DFT statement is based on our saved OpenAI challenge, not the
 submission's challenge. It covers every positive length and every complex
