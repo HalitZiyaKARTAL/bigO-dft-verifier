@@ -179,6 +179,54 @@ class VerifyPinTests(Base):
             with self.subTest(profile=profile), self.assertRaises(ValueError):
                 v.check_large_check_swap(profile)
 
+    def test_a_large_check_swap_unit_leaves_room_for_the_runner(self):
+        # Task 8a7e3fa9 (Lead, 2026-12-15, option A'): the units with the large swap get low CPU and I/O weights and a high
+        # OOMScoreAdjust; every other unit gets none. Every unit keeps MemoryMax 14G (memory_limit_bytes 14 GiB). Only the
+        # host_reserve units record what the kernel applied.
+        GiB = 1024**3
+        v.SWAP_DIR.mkdir()
+        data = v.receipt(); data['profile'] = {'runner': 'github-split', 'large_check_swap': True}; v.save(data)
+
+        def launch(kernel):
+            seen = []
+            def popen(args, **kwargs):
+                seen.append(args); return Mock(poll=Mock(return_value=0), wait=Mock(return_value=0))
+            with patch.object(v.subprocess, 'Popen', side_effect=popen), \
+                 patch.object(v.subprocess, 'run', return_value=Mock(stdout='success\n', returncode=0)), \
+                 patch.object(v, 'prepare_kernel_swap', side_effect=lambda size: size), \
+                 patch.object(v.shutil, 'disk_usage', return_value=Mock(free=100 * GiB)):
+                usage = v.launch_github(kernel, ['true'], 10**10)[4]
+            self.assertEqual('host_reserve_applied' in usage, v.host_reserve(kernel))
+            return seen[0], usage['memory_limit_bytes']
+
+        weights = ['--property=CPUWeight=20', '--property=IOWeight=10', '--property=OOMScoreAdjust=500']
+        for split, kernel, weighted in [('true', 'lean', True), ('true', 'nanoda', True), ('true', 'audit', False),
+                                        ('true', 'build', False), ('false', 'lean', False), ('false', 'nanoda', False)]:
+            with self.subTest(split=split, kernel=kernel):
+                os.environ['BOS_SPLIT'] = split
+                args, limit = launch(kernel)
+                self.assertIn('--property=MemoryMax=14G', args)
+                self.assertEqual(limit, 14 * GiB)
+                self.assertEqual([a for a in args if a in weights], weights if weighted else [])
+        # Without the key, a split check gets no weights.
+        os.environ['BOS_SPLIT'] = 'true'
+        data['profile'] = {'runner': 'github-split'}; v.save(data)
+        args, limit = launch('lean')
+        self.assertEqual((('--property=MemoryMax=14G' in args), limit, [a for a in args if a in weights]), (True, 14 * GiB, []))
+
+    def test_host_reserve_applied_reads_the_kernel_state(self):
+        # The receipt shows what the kernel applied: a controller that is off has no weight file (null), so a setting
+        # that does nothing is visible.
+        cgroup = Path(self.work) / 'unit.service'; cgroup.mkdir(parents=True)
+        (cgroup / 'cgroup.procs').write_text(f'{os.getpid()}\n')
+        (cgroup / 'cpu.weight').write_text('20\n')
+        applied = v.host_reserve_applied(cgroup)
+        self.assertEqual((applied['cpu.weight'], applied['io.weight']), ('20', None))
+        self.assertEqual(applied['oom_score_adj'], Path(f'/proc/{os.getpid()}/oom_score_adj').read_text().strip())
+        (cgroup / 'cgroup.procs').write_text('')
+        self.assertEqual(v.host_reserve_applied(cgroup)['oom_score_adj'], None)
+        self.assertEqual(v.host_reserve_applied(cgroup / 'gone'), {'cpu.weight': None, 'io.weight': None, 'oom_score_adj': None})
+
     def test_a_large_swap_falls_back_to_swap_bytes_and_reuses_the_active_file(self):
         GiB = 1024**3
         allocated = []

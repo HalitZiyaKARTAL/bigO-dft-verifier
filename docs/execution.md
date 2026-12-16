@@ -517,6 +517,19 @@ Without it, #348's check job would take about 205 of its 335 minutes. `prepare` 
 only this profile has it. A larger proof still needs more room for the Lean check (the chain's segmented replay, which
 runs only on Lean v4.34.1 today).
 
+Room for the runner since 2026-12-15 (task 8a7e3fa9, Lead option A'): in a split run of a `large_check_swap`
+profile, the `lean` and `nanoda` units run with `CPUWeight=20` and `IOWeight=10` (`verifier.host_reserve`). These
+units fill their 14 GiB RAM cap and swap for the whole check (#360, run 49554798198: the Lean unit at the cap for
+305 min, swap peak 32.2 GiB), and two check jobs of this profile ended with no receipt, the runner lost (#334; #360,
+run 49161785215). The weights give the runner agent and the OS their share of CPU and I/O under swap I/O. The RAM cap
+stays 14G: a lower cap moves more to swap, and #360's Lean check already used 91% of the job deadline. The cause of
+the lost runners is not recorded (GitHub reports only "lost communication"; the job logs and receipts are gone), and
+memory pressure is one named cause, so the same units also get `OOMScoreAdjust=500`: a host-wide OOM kill takes the
+check, not the runner agent. The weights act only when the kernel's CPU and I/O controllers are on for the unit, so
+the unit's usage record has `host_reserve_applied`: the `cpu.weight` and `io.weight` files of its cgroup and the
+`oom_score_adj` of one of its processes, read while it runs (null when the file does not exist). The weights do not
+protect the agent's memory from being swapped out. Other units and other profiles get none of these settings.
+
 The textual check that our statement still carries Anthropic's definition layer, and that the control still states
 their published theorem, is in `tests/test_critical_line_zeros.py` (`DirectRouteTests`) and runs in every job,
 offline: the upstream file is in this repository as `challenges/critical-line-zeros/Challenge.lean`, pinned to

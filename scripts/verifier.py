@@ -737,6 +737,33 @@ def kernel_swap_limit(kernel):
     return 0
 
 
+# Task 8a7e3fa9 (Lead, 2026-12-15, option A'): the check units that get the large swap (critical-line zeros) fill their
+# 14 GiB RAM cap and swap for the whole check (#360, run 49554798198: Lean unit at the cap for 305 min, swap 32.2 GiB).
+# Two such check jobs ended with no receipt, the runner lost (#334; #360, run 49161785215). These units get low CPU and
+# I/O weights, so the runner agent and the OS keep their share under swap I/O. The RAM cap stays 14G: a lower cap would
+# move more to swap, and #360's Lean check already used 91% of the job deadline. With no other load the weights cost
+# no time. The runner-lost cause is not in the logs (GitHub: "lost communication", no job log, no receipt), and
+# memory pressure on the host is one named cause: OOMScoreAdjust=500 makes a host-wide OOM kill take the check, not the
+# runner agent. The receipt records what the kernel applied (host_reserve_applied): a weight whose controller is off
+# has no cgroup file there, and shows null.
+HOST_RESERVE_PROPERTIES = ['--property=CPUWeight=20', '--property=IOWeight=10', '--property=OOMScoreAdjust=500']
+
+
+def host_reserve_applied(cgroup):
+    """What the kernel applied to a running unit: cpu.weight, io.weight and the oom_score_adj of one of its processes.
+    None for a file that does not exist (controller off) or cannot be read."""
+    def read(path):
+        try: return path.read_text().strip()[:100]
+        except (OSError, ValueError): return None
+    pids = (read(cgroup / 'cgroup.procs') or '').split()
+    return {'cpu.weight': read(cgroup / 'cpu.weight'), 'io.weight': read(cgroup / 'io.weight'),
+            'oom_score_adj': read(Path('/proc') / pids[0] / 'oom_score_adj') if pids and pids[0].isdigit() else None}
+
+
+def host_reserve(kernel):
+    """True for the units that kernel_swap_limit gives the large swap of a large_check_swap profile."""
+    return os.environ.get('BOS_SPLIT') == 'true' and kernel in ['lean', 'nanoda'] and large_check_swap()
+
 def check_large_check_swap(profile):
     """prepare refuses a large_check_swap that is not true, or on a profile that does not run split."""
     if 'large_check_swap' in profile and (profile['large_check_swap'] is not True or profile.get('runner') != 'github-split'):
@@ -920,10 +947,11 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             '--uid=' + str(os.getuid()), '--gid=' + str(os.getgid()),
             '--property=RestrictAddressFamilies=~AF_UNIX', '--property=Nice=10',
             '--property=CPUQuota=400%', '--property=MemoryMax=14G', '--property=MemorySwapMax=' + str(swap_limit),
+            *(HOST_RESERVE_PROPERTIES if host_reserve(kernel) else []),
             '--property=RuntimeMaxSec=' + str(remaining), '--property=TasksMax=' + str(TASKS_MAX), *command_args]
     print(f'{kernel}: isolated check started', flush=True)
     start, peak, swap_peak, tasks_peak, guard_stop = time.monotonic(), 0, 0, 0, None
-    nocache_peak, phases = None, {}
+    nocache_peak, phases, applied = None, {}, None
     with (ART / f'{kernel}.log').open(log_mode) as log:
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT)
         while proc.poll() is None:
@@ -939,6 +967,8 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
             for name in ['pids.peak', 'pids.current']:
                 try: tasks_peak = max(tasks_peak, int(memory.with_name(name).read_text()))
                 except (FileNotFoundError, ValueError): pass
+            if host_reserve(kernel) and (applied is None or applied['oom_score_adj'] is None):
+                applied = host_reserve_applied(memory.parent)
             if kernel == 'lean':
                 try:  # a measurement only: no error in it may stop this loop and its disk guard
                     sample_processes(memory.with_name('cgroup.procs'), time.monotonic() - start, peak, swap_peak, phases)
@@ -958,6 +988,8 @@ def launch_github(kernel, command_args, deadline, log_mode='w'):
         usage['sampled_peak_nocache_bytes'] = nocache_peak
     if phases:
         usage['process_phases'] = process_phases(phases)
+    if host_reserve(kernel):
+        usage['host_reserve_applied'] = applied
     return code, systemd_result, guard_stop, start, usage
 
 
