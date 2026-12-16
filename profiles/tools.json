@@ -19,6 +19,10 @@
     {
       "file": "patches/comparator-nanoda-threads.patch",
       "sha256": "e097d1cf550235b3154b76298b3e71b309d4635d13ecc5f91180673a99ff2de4"
+    },
+    {
+      "file": "patches/comparator-flush-replay-marker.patch",
+      "sha256": "3a100b4a8d73c9d83f5d4dbc01aecc28318af25c40b06f161fd20ceda6f54c81"
     }
   ]
 }

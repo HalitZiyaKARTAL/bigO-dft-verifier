@@ -69,7 +69,7 @@ class ToolPinTests(unittest.TestCase):
         for name in ['profiles/tools.json', 'profiles/tools-v4.35.0.json']:
             items = json.loads((v.ROOT / name).read_text())['comparator_nanoda_patches']
             self.assertEqual(items[0]['file'], 'patches/comparator-nanoda-threads.patch', name)
-            self.assertEqual(len(items), 1 if name == 'profiles/tools.json' else 2, name)
+            self.assertEqual(len(items), 2, name)
             self.assertEqual(v.digest(v.ROOT / items[0]['file']), items[0]['sha256'], name)
         for name in ['profiles/anthropic-tools.json', 'profiles/tools-v4.33.0-rc2.json', 'profiles/tools-chain.json']:
             self.assertNotIn('comparator_nanoda_patches', json.loads((v.ROOT / name).read_text()), name)
@@ -86,13 +86,25 @@ class ToolPinTests(unittest.TestCase):
     def test_the_replay_marker_flush_patch_adds_one_flush_and_nothing_else(self):
         """Task 49290141 (Lead, 2026-12-16): Comparator prints "Running Lean default kernel on solution." with no flush, so
         the line stayed in the buffer until exit (desktop test, Lean v4.35.0 and v4.34.1). The patch adds one flush after
-        it, after the nanoda patch, on the v4.35.0 Comparator only (Lead, 2026-12-16: the narrow form; tools.json waits for
-        a build of the patched Comparator on v4.34.1). It removes no line and adds no other code."""
-        items = json.loads((v.ROOT / 'profiles/tools-v4.35.0.json').read_text())['comparator_nanoda_patches']
-        self.assertEqual([x['file'] for x in items], ['patches/comparator-nanoda-threads.patch',
-                                                      'patches/comparator-flush-replay-marker.patch'])
-        self.assertEqual(v.digest(v.ROOT / items[1]['file']), items[1]['sha256'])
-        for name in ['profiles/tools.json', 'profiles/anthropic-tools.json', 'profiles/tools-v4.33.0-rc2.json', 'profiles/tools-chain.json']:
+        it, after the nanoda patch, in the two tools files that carry that patch (Comparator d03acab and e3dcf30, the same
+        Main.lean). tools.json since the Lead's wide GO (2026-12-16), on a desktop build of the patched Comparator on Lean
+        v4.34.1, the toolchain of every board on it. It removes no line and adds no other code."""
+        for name in ['profiles/tools.json', 'profiles/tools-v4.35.0.json']:
+            items = json.loads((v.ROOT / name).read_text())['comparator_nanoda_patches']
+            self.assertEqual([x['file'] for x in items], ['patches/comparator-nanoda-threads.patch',
+                                                          'patches/comparator-flush-replay-marker.patch'], name)
+            self.assertEqual(v.digest(v.ROOT / items[1]['file']), items[1]['sha256'], name)
+        # The build covers v4.34.1 only: a board on another toolchain must not reach this tools file unbuilt. A profile
+        # with no tools_file takes tools.json too (verifier.setup: profile.get('tools_file', 'profiles/tools.json');
+        # Reviewer: dft-e8, dft233, matrix-nine-fourths).
+        direct = json.loads((v.ROOT / 'profiles/direct.json').read_text())
+        others = [json.loads(p.read_text()) for p in (v.ROOT / 'profiles').glob('*.json')]
+        on_tools = [profile for profile in [*direct.values(), *others] if isinstance(profile, dict) and 'lean_toolchain' in profile
+                    and profile.get('tools_file', 'profiles/tools.json') == 'profiles/tools.json']
+        self.assertGreaterEqual(len(on_tools), 13)
+        for profile in on_tools:
+            self.assertEqual(profile['lean_toolchain'], 'leanprover/lean4:v4.34.1', profile.get('challenge_file'))
+        for name in ['profiles/anthropic-tools.json', 'profiles/tools-v4.33.0-rc2.json', 'profiles/tools-chain.json']:
             self.assertNotIn('comparator-flush-replay-marker', (v.ROOT / name).read_text(), name)
         lines = (v.ROOT / items[1]['file']).read_text().splitlines()
         changed = [line for line in lines if line[:1] in '+-' and not line.startswith(('+++', '---'))]

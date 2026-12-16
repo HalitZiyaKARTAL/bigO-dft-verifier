@@ -134,8 +134,8 @@ It is an operation-count theorem, not a bit-complexity claim.
   `profiles/tools-v4.35.0.json` (`e3dcf30`) write `"num_threads": 4` into the nanoda config; the patch
   `patches/comparator-nanoda-threads.patch` (key `comparator_nanoda_patches`, applied in setup) reads
   `COMPARATOR_NANODA_THREADS` (1, 2 or 3; anything else keeps 4) and prints `nanoda kernel num_threads: N`, so the
-  receipt's `nanoda.log` shows it. The same key of `profiles/tools-v4.35.0.json` also lists the
-  replay-marker flush patch (see Known limits, the `-mid` bundle). `inside.py` sets the variable only from `control/nanoda-threads.txt`, which the
+  receipt's `nanoda.log` shows it. The same key of `profiles/tools.json` and
+  `profiles/tools-v4.35.0.json` also lists the replay-marker flush patch (see Known limits, the `-mid` bundle). `inside.py` sets the variable only from `control/nanoda-threads.txt`, which the
   controller writes (1 to 4, any other content stops the check). After an `oom-kill` of the nanoda check with the build
   finished, the check starts again in a new unit with 2, then 1 threads (`NANODA_THREADS`), if the time left is at least the
   wall time of the killed attempt: each attempt repeats the export and the Lean replay, and a retry that cannot end would
@@ -783,16 +783,20 @@ axioms); the control and m1-m5 were refused at the axiom audit on `sorryAx`
   `patches/comparator-flush-replay-marker.patch` adds one line after the marker,
   `(← IO.getStdout).flush`, and nothing else: it changes no check and no result, only
   when the line reaches the log. It is pinned by sha256, after the nanoda patch (key
-  `comparator_nanoda_patches`), in `profiles/tools-v4.35.0.json` ONLY, so the `-mid`
-  bundle exists only for the profiles on the v4.35.0 tools: grh-measure, and the
-  maintainer-only integer-factoring profile (`verify.yml`). Why only there (Lead,
-  2026-12-16): the gain we need is the GRH partial receipt, and it rides on these tools.
-  A patched Comparator that failed to compile would stop every run of its tools file at
-  setup, and `profiles/tools.json` serves every contributor board (Lean v4.34.1). Its
-  `Main.lean` is the same file and the patch applies there, but we hold no build of the
-  PATCHED Comparator on v4.34.1, only a test of the flush line in a small program.
-  Widening needs that build first. On the other tools files the marker arrives at the
-  end, the start step returns when `verify_lean` ends, and the job runs as before, with
+  `comparator_nanoda_patches`), in `profiles/tools-v4.35.0.json` (grh-measure, the
+  maintainer-only integer-factoring profile) and `profiles/tools.json` (every contributor
+  board on it; a profile with no `tools_file` also takes `tools.json`, today `dft-e8`,
+  `dft233` and `matrix-nine-fourths`). Both pinned Comparators (`e3dcf30`, `d03acab`) have the same `Main.lean`.
+  The build we hold for `tools.json` (Lead's wide GO, 2026-12-16): the patched Comparator
+  itself, built as setup builds it (lean4export `076e8e5` with both natlit patches, the
+  nanoda patch, the flush patch, `lake build lean4export comparator`) on Lean v4.34.1 on
+  the desktop: build completed, 21 jobs. v4.34.1 is the toolchain of every board on that
+  file, and a test holds that. **A later board on a NEW toolchain needs this build
+  repeated before it inherits the patch**: a patched Comparator that does not compile
+  stops every run of its tools file at setup. On the tools files without the patch
+  (`anthropic-tools.json`, `tools-v4.33.0-rc2.json` for critical-line-zeros,
+  `tools-chain.json`) the marker arrives at the end, the start step returns when
+  `verify_lean` ends, and the job runs as before, with
   no `-mid` bundle. The in-core comparator cannot take our patch (see Patched
   lean4export, the in-core move).
   **What the partial receipt does and does not prove.** `lean-partial.json` holds the

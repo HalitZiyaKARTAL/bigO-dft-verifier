@@ -58,11 +58,7 @@ class FrozenFilesTests(unittest.TestCase):
     def test_v4_35_tools_change_only_comparator_and_lean4export(self):
         new = json.loads((v.ROOT / PROFILE['tools_file']).read_text())
         old = json.loads((v.ROOT / 'profiles/tools.json').read_text())
-        # The replay-marker flush (task 49290141) is a second Comparator patch, only on the v4.35.0 Comparator.
-        self.assertEqual({k for k in new if new[k] != old[k]}, {'comparator', 'lean4export', 'comparator_nanoda_patches'})
-        self.assertEqual(new['comparator_nanoda_patches'], old['comparator_nanoda_patches'] + [
-            {'file': 'patches/comparator-flush-replay-marker.patch',
-             'sha256': '3a100b4a8d73c9d83f5d4dbc01aecc28318af25c40b06f161fd20ceda6f54c81'}])
+        self.assertEqual({k for k in new if new[k] != old[k]}, {'comparator', 'lean4export'})
         self.assertEqual(new['comparator'], 'e3dcf3083fc53d44b27a4431fabf7d43181583f5')
         self.assertEqual(new['lean4export'], '5a9a355dc6c5fd82b69058d433e2ae2e8dfbf8fe')
 

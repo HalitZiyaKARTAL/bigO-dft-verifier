@@ -591,6 +591,9 @@ class SetupPinTests(Base):
             # Task be5e47b3: the nanoda thread patch on Comparator. Its own key: the segmented-check self-test stays off.
             ('tool-comparator-nanoda-patch-check-comparator-nanoda-threads', ['git', '-C', f'{T}/comparator', 'apply', '--check', str(ROOT / 'patches/comparator-nanoda-threads.patch')], None, {}),
             ('tool-comparator-nanoda-patch-comparator-nanoda-threads', ['git', '-C', f'{T}/comparator', 'apply', str(ROOT / 'patches/comparator-nanoda-threads.patch')], None, {}),
+            # Task 49290141: the replay-marker flush, after the nanoda patch, under the same key (Lead wide GO, 2026-12-16).
+            ('tool-comparator-nanoda-patch-check-comparator-flush-replay-marker', ['git', '-C', f'{T}/comparator', 'apply', '--check', str(ROOT / 'patches/comparator-flush-replay-marker.patch')], None, {}),
+            ('tool-comparator-nanoda-patch-comparator-flush-replay-marker', ['git', '-C', f'{T}/comparator', 'apply', str(ROOT / 'patches/comparator-flush-replay-marker.patch')], None, {}),
             ('build-comparator', [f'{L}/lake', 'build', 'lean4export', 'comparator'], f'{T}/comparator', built),
             ('build-nattest', [f'{L}/lake', 'build', 'nattest'], f'{T}/nattest', built),
             ('nattest', [f'{T}/nattest/.lake/build/bin/nattest'], f'{T}/nattest', built),
