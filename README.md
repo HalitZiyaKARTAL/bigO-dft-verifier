@@ -79,7 +79,7 @@ A 3-SAT proof runs on the check chain: up to four build jobs, then the kernel ch
 segments ([the 3-SAT section of the problem guide](docs/targets.md#3-sat)).
 
 The verifier runs up to nine public submissions and one maintainer test in parallel,
-with one queued public run per GitHub account. A run starts only if the bound matches or beats the best Lean Verified result on that board (a Claimed result does not block it).
+with one queued public run per GitHub account. A run starts only for a bound that beats the best Lean Verified result on the board. An equal bound does not run. A Claimed result does not block a run.
 While a board has no Lean Verified result, every bound in its range runs, even one worse than the classic bound:
 the best Lean Verified bound is listed as a stepping stone. Only a Lean Verified result may be worse than the classic bound;
 a Claimed one there is not listed. A bound that does not qualify gets a bot reply, and the issue or PR closes

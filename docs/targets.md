@@ -8,6 +8,14 @@ Copy needed proof sources there and update their import paths. The verifier
 supplies pinned Mathlib, Lean, and build files. It does not use submitted Lake
 files, fetch submitted dependencies, or run submitted setup scripts.
 
+Tip for a light check: if your proof permits it, keep the large modules free of
+Mathlib, so that they import only core Lean and each other. Put the part that needs
+Mathlib, and `Race.bound`, in one small last module (`Submission.lean`). Each module
+that imports Mathlib loads it again when it compiles, which costs time and memory.
+The last module usually stays necessary, because most trusted statements use Mathlib.
+An example is [PR #398](https://github.com/bigospeedrun/verifier/pull/398) by Halit
+Ziya KARTAL: 13 modules without Mathlib, and a peak of 1.2 GB for its check.
+
 For 3SUM and APSP, use Lean `leanprover/lean4:v4.33.1` and the Mathlib pin in
 `profiles/anthropic-lake-manifest.json`. Copy our unchanged `EndStatement.lean`
 into `Submission/EndStatement.lean` in the proof repository. Import it from
@@ -43,6 +51,10 @@ theorem Race.bound : ∃ order solve W, DFTProgram order solve W ∧
 The DFT target covers all positive lengths and complex vectors in the exact
 scalar/index RAM. Root-order selection, preparation, and polynomial bounds
 are included. This is an operation-count model.
+
+The gate compares the value on the board. Two bounds with the same value there are
+equal, also when their full formulas differ. See
+[the submission format](direct-submissions.md) for the rate and `loglogpow` values.
 
 The historical `dft233` entry point is retained only for local receipt tests
 and the existing manual verifier. The public issue form always uses
@@ -83,8 +95,8 @@ theorem Race.bound : BigOSpeedrun.SubsetSum.SolvedInTime ((p : Rat) / q) := by
 length, and is correct with probability at least 2/3. A smaller `α` is better. The
 classic Horowitz-Sahni bound `O*(2^(n/2))` is attained as `O(2^(n/2))` under this
 statement (a sum fits in one word; merge-built sorted half-sums and a two-pointer scan),
-so a proof of 1/2 ties the classical baseline. A proof above 1/2 runs and is listed
-while it matches or beats the best Lean Verified bound on the board. Only a
+so a proof of 1/2 ties the classical baseline. A proof above 1/2 runs only
+while it beats the best Lean Verified bound on the board (an equal bound does not run). Only a
 Lean Verified row may be above the classic bound: a Claimed row above 1/2 is not listed. See [the statement README](../challenges/subset-sum/README.md) for the
 model.
 

@@ -124,7 +124,7 @@ auto-research/<track>/<YYYY-MM-DD>-<handle>-<short-slug>/
 | Track | Folder | Result | How it reaches the site |
 |---|---|---|---|
 | Lean statements | [`auto-research/lean-statements/`](auto-research/lean-statements/README.md) | A statement under `challenges/<problem>/`, as [docs/new-statements.md](docs/new-statements.md) tells | Maintainers review and enable it. Then proofs for that problem can become Lean Verified. |
-| Formalization | [`auto-research/formalization/`](auto-research/formalization/README.md) | A Lean proof of one written step of a Claimed result | A full proof of the exact target goes in through [README.md#submit](README.md#submit). The verifier runs it only if the bound matches or beats the current record. |
+| Formalization | [`auto-research/formalization/`](auto-research/formalization/README.md) | A Lean proof of one written step of a Claimed result | A full proof of the exact target goes in through [README.md#submit](README.md#submit). The verifier runs it only if the bound beats the best Lean Verified result on the board; an equal bound does not run. |
 | Audits | [`auto-research/audits/`](auto-research/audits/README.md) | A checked finding about one Claimed result | Maintainers read it and can change the row notes or the row. |
 | Verifier tooling | [`auto-research/verifier-tooling/`](auto-research/verifier-tooling/README.md) | A patch file and before/after measurements | Maintainers review and apply the patch. |
 

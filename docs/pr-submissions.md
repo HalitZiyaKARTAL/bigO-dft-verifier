@@ -15,9 +15,9 @@ are rejected. Limit: 500 files, 20 MB each, 150 MB total; manifest at most 1 KB.
 The source pin is the PR head SHA in the verifier repository's PR commit graph.
 Users need no separate public proof project. A GitHub fork/PR may still be used.
 
-The same record gate applies (the best Lean Verified row), including a tie unless a tied leader
-already has receipt-backed Lean Verified evidence. The check repeats before
-compilation. A below-record PR receives a claimed_only comment and closes; the site keeps it listed as Claimed by that comment.
+The same record gate applies: a run starts only for a bound that beats the best Lean Verified row.
+An equal bound does not run. While the board has no Lean Verified row, every bound in its range runs.
+The check repeats before compilation. A PR that does not pass the gate receives a claimed_only comment and closes; the site keeps it listed as Claimed by that comment.
 
 A Comparator Lean pass plus the permitted-axiom audit qualifies. Nanoda resource
 limits do not prevent this result; real rejection does. The bot comments a receipt

@@ -39,7 +39,7 @@ rational `c` below it (`challenge_iff_bound_below`).
 `c > 1`. `Bound 1` is open.
 
 The form takes `c > H`, checked as `c ≥ 0.672500703679412`, and `c ≤ 1`. Anthropic's row at `H` is Lean Verified on
-the site, and the record gate runs only a bound that matches or beats the best Lean Verified row (Lead, 2026-12-09). No
+the site, and the record gate runs only a bound that beats the best Lean Verified row (Lead, 2026-12-09). No
 rational equals `H`, so the rule is `c > H`. The floor `0.672500703679412` is `H` rounded up to 15 decimals (`H` is
 `0.6725007036794116457…`), so every accepted `c` is above `H`.
 

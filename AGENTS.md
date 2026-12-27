@@ -13,7 +13,8 @@ The bot publishes Lean plus axiom acceptance before the nanoda advisory follow-u
 A real later nanoda rejection blocks the earlier evidence and tags the maintainer.
 The bot merges passing PRs and closes genuine proof/axiom failures. Resource,
 timeout, ambiguous or infrastructure outcomes stay open, labeled for review.
-Below-record PRs stay open as Claimed. New commits cause new checks. An unsafe
+A PR whose bound does not beat the best Lean Verified result closes and stays
+listed as Claimed (see README.md for the exception). New commits cause new checks. An unsafe
 diff closes with a reason. A changed head skips merge and stays open for its new check.
 
 The verifier owns the statement, target generator, toolchain, dependency pins,

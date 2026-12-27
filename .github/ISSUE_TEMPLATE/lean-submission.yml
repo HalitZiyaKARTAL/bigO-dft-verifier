@@ -1,5 +1,5 @@
 name: Lean proof submission
-description: Submit a pinned proof for a bound that matches or beats the current record
+description: Submit a pinned proof for a bound that beats the best Lean Verified result on the board
 title: '[Lean submission] '
 body:
   - type: markdown

@@ -451,7 +451,7 @@ ZERO_NOTE = {'van-der-waerden': '0 makes the left side 1, so the claim is the tr
 # A floor below which the form refuses a bound: the board has a Lean Verified row that the record gate cannot read. On the
 # critical-line board that row is Anthropic's H = 3/2 - cot(1/sqrt 2)/sqrt 2 (maintainer binding, run 41966789367), an
 # irrational number, so the row file has no rational claim for other_record (Lead, 2026-12-09, verifier #264: the 10-27 gate
-# rule runs only a bound that matches or beats the best Lean Verified row). No rational equals H, so the rule is c > H. It is
+# rule runs only a bound that beats the best Lean Verified row). No rational equals H, so the rule is c > H. It is
 # checked as c >= FLOOR, with FLOOR = H rounded UP to 15 decimals: H = 0.6725007036794116457... < 0.672500703679412 (margin
 # 3.5e-16, tests/test_critical_line_zeros.py), so every accepted c is above H (Reviewer and Lead, 2026-12-09).
 FLOOR = {'critical-line-zeros': Fraction(672500703679412, 10 ** 15)}
@@ -1027,8 +1027,8 @@ def board_line(problem):
     return f'{name} board: https://bigospeedrun.com/{path}'
 
 
-CLAIMED_TEXT = ('This submission does not qualify for a proof run. A run starts only for a bound that matches or beats '
-                'the best Lean Verified result on its board, and that bar only gets higher, so this {item} now closes. It '
+CLAIMED_TEXT = ('This submission does not qualify for a proof run. A run starts only for a bound that beats the '
+                'best Lean Verified result on the board. An equal bound does not run. That bar only gets higher, so this {item} now closes. It '
                 'stays listed as Claimed, unless its bound is worse than the classic bound of the board: there, only Lean '
                 'Verified results are listed. To submit a better bound, open a new {item}.')
 

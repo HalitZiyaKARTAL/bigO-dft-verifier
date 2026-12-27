@@ -6,7 +6,7 @@ Many Claimed results depend on written proof steps. A Lean proof of one such ste
 
 A Lean proof of one named step of a Claimed result, with Lean 4 and Mathlib pinned by commit, and only the axioms `propext`, `Quot.sound` and `Classical.choice`. Say which written step it replaces and which steps stay written.
 
-A full proof of the exact target of an enabled problem is a proof submission, not a package. Send it through [README.md#submit](../../README.md#submit). The verifier runs it only if its bound matches or beats the current record. A proof for a problem without a trusted statement cannot become Lean Verified until the statement exists; see [lean-statements](../lean-statements/README.md).
+A full proof of the exact target of an enabled problem is a proof submission, not a package. Send it through [README.md#submit](../../README.md#submit). The verifier runs it only if its bound beats the best Lean Verified result on the board; an equal bound does not run. A proof for a problem without a trusted statement cannot become Lean Verified until the statement exists; see [lean-statements](../lean-statements/README.md).
 
 ## Open targets (site data of 2026-10-13)
 

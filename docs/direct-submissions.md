@@ -55,8 +55,8 @@ bounds row works the same way.
 The receipt records the board commit, data hash, leader IDs, verified-tie evidence, score, relation, and
 observation time.
 
-A bound that matches or beats the best Lean Verified row gets a proof job. A tie
-with a Lean Verified leader is skipped; the end of the range runs while no Lean Verified row exists. The snapshot records all `leader_ids`
+A bound that beats the best Lean Verified row gets a proof job. A tie
+with a Lean Verified leader is skipped. While no Lean Verified row exists, every bound in the range runs, its end included. The snapshot records all `leader_ids`
 and `any_lean_verified_at_bound`. A passing equal-bound proof creates its own
 row; it never changes credit or evidence on another author’s row. An attained saving at the same
 value as a strict frontier compares according to the site's score relation.
