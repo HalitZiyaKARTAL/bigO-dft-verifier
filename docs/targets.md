@@ -16,6 +16,15 @@ The last module usually stays necessary, because most trusted statements use Mat
 An example is [PR #398](https://github.com/bigospeedrun/verifier/pull/398) by Halit
 Ziya KARTAL: 13 modules without Mathlib, and a peak of 1.2 GB for its check.
 
+This layout also helps on a device with little memory or disk space. Lean alone, at the
+pinned version, builds and tests the modules without Mathlib, so you do not have to download
+Mathlib for them. For this, use a `lakefile.toml` without a `[[require]]` entry and no
+`lake-manifest.json`, and build the modules by name, for example `lake build Submission.Name`.
+If the project requires Mathlib, Lake downloads it before it builds any module. Only the last
+module needs Mathlib, and our verifier builds that module when a submission gets a proof run.
+A new bound usually changes the last module. If you do not build it yourself, a mistake in it
+shows up only in our check, and a failed proof closes the submission.
+
 For 3SUM and APSP, use Lean `leanprover/lean4:v4.33.1` and the Mathlib pin in
 `profiles/anthropic-lake-manifest.json`. Copy our unchanged `EndStatement.lean`
 into `Submission/EndStatement.lean` in the proof repository. Import it from
