@@ -222,7 +222,7 @@ def corpus(reader, problem):
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}', repo):
                 continue
             try:
-                files = tree_files(reader.get(repo, f"git/trees/{sub['commit']}?recursive=1"))
+                files = issue_files(reader, sub)[0]
             except urllib.error.HTTPError as error:
                 error.close()
                 continue
@@ -339,8 +339,12 @@ def compute(reader, problem, login, self_key, cand, cand_repo):
 
 
 def issue_files(reader, submission):
+    """The source files of an issue's repository. A pinned source with a folder (submissions.pinned_execution) has only the
+    files of that folder: its repository can be a fork of this one, with the proofs of everybody."""
     repo = submission['repo_url'].removeprefix('https://github.com/')
-    return tree_files(reader.get(repo, f"git/trees/{submission['commit']}?recursive=1")), repo
+    folder = (s.pinned_execution(submission) or {}).get('source_subdir')
+    tree = submission['commit'] + (f':{folder}' if folder else '')
+    return tree_files(reader.get(repo, f'git/trees/{tree}?recursive=1')), repo
 
 
 def pr_files(records, folder):

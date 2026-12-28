@@ -278,13 +278,13 @@ TS_TAG = '3sum-393-ed5aa45-v1'
 # statement file, the toolchain and the tools, so 3SUM sources test it. profiles/pinned.json puts these two sources on the
 # chain. TS_FIXTURE must PASS, in at least two linked segments (segment_parts 3). M1 (the bound 9/5, below the proved
 # 1.81899, against the same proof) must be refused at the compare in segment 0 with statement_mismatch on Race.bound. The
-# control (our own repository: the generated challenge itself, Race.bound by sorry) must be refused at the axiom audit on
-# sorryAx.
+# control (our own repository, in a folder that its pin names: the generated challenge itself, Race.bound by sorry) must be
+# refused at the axiom audit on sorryAx.
 TS_CONTROL_REPO = 'https://github.com/bigospeedrun/verifier-smoke-3sum'
-TS_CONTROL = '4aef88d311223752ad906eeae67d816af21c4487'
+TS_CONTROL = 'd393aa77828dfebf459fd11d1f835cbf3fe71e10'
 TS_MUTATIONS = {
     '3sum-chain-m1-bound9-5-ed5aa45-v1': ('3sum', '9/5', TS_REPO, TS_COMMIT),
-    '3sum-chain-control-4aef88d-v1': ('3sum', TS_BOUND, TS_CONTROL_REPO, TS_CONTROL),
+    '3sum-chain-control-d393aa7-v1': ('3sum', TS_BOUND, TS_CONTROL_REPO, TS_CONTROL),
 }
 # Smokes that post nothing and run only on a maintainer test issue.
 SILENT = {CATALAN_TAG: CATALAN_FIXTURE, SNAKY_TAG: SNAKY_FIXTURE, **SNAKY_MUTATIONS,

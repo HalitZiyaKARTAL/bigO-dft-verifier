@@ -230,6 +230,21 @@ class DerivationTests(unittest.TestCase):
             self.assertEqual((report['closest']['author_known'], report['constants_only'], report['hold']), (True, True, True))
             self.assertEqual((report['credit_lines']['kept'] >= 1, report['credit_lines']['new']), (True, 1))
 
+    def test_a_pinned_folder_is_the_only_part_of_a_fork_that_is_read(self):
+        # Task 752c443d (verifier #444): an issue names a fork of this repository, and its pin names the folder of the proof.
+        # The other folders of the fork hold the proofs of everybody, so the whole tree would match all of them.
+        listing = lambda *names: {'truncated': False, 'tree': [{'path': n, 'type': 'blob', 'sha': 'a' * 40, 'size': 3} for n in names]}
+        trees = {'git/trees/' + 'b' * 40 + '?recursive=1': listing('Submission.lean', 'submissions/apsp/other/Submission.lean'),
+                 'git/trees/' + 'b' * 40 + ':submissions/apsp/me-x?recursive=1': listing('Submission.lean', 'Submission/A.lean')}
+        class Reader:
+            def get(self, repo, path):
+                assert repo == 'me/verifier'
+                return trees[path]
+        sub = {'problem': 'apsp', 'repo_url': 'https://github.com/me/verifier', 'commit': 'b' * 40}
+        self.assertEqual(sorted(d.issue_files(Reader(), sub)[0]), ['Submission.lean', 'submissions/apsp/other/Submission.lean'])
+        with patch.object(s, 'pinned_execution', return_value={'source_subdir': 'submissions/apsp/me-x'}):
+            self.assertEqual(sorted(d.issue_files(Reader(), sub)[0]), ['Submission.lean', 'Submission/A.lean'])
+
     def test_failures_and_caps_never_hold(self):
         constants = copy(**{'Submission.lean': EARLIER['Submission.lean'].replace('30103', '30201')})
         reader = earlier()

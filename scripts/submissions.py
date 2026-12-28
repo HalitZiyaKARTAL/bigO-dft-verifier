@@ -503,8 +503,10 @@ RUNNERS = {'github', 'github-split', 'github-chain'}
 
 # A pinned profile (task 752c443d, verifier #444; Lead 2026-12-27): one reviewed issue-route source, by problem, repository
 # and full commit, whose proof check needs another way to run than its board's profile. The pin changes only the keys
-# below, all of them about how the check runs; the statement, the theorem names, the toolchain and the Mathlib
-# manifest stay those of the board's profile in direct.json. Every other submission gets its board's profile unchanged.
+# below, all of them about how the check runs, and optionally source_subdir: the folder of the repository that holds the
+# proof, for an issue that names the fork and head commit of a pull request (submissions/<problem>/<name>), so that the issue
+# and the pull request have the same files. The statement, the theorem names, the toolchain and the Mathlib manifest stay
+# those of the board's profile in direct.json. Every other submission gets its board's profile unchanged.
 PINNED_KEYS = {'runner', 'tools_file', 'lake_workers_start', 'chain'}
 
 
@@ -519,8 +521,11 @@ def pinned_execution(submission):
     found = []
     for pin in pins:
         if set(pin) != {'problem', 'repo_url', 'commit', 'execution'} or not re.fullmatch('[0-9a-f]{40}', pin['commit']) \
-                or set(pin['execution']) != PINNED_KEYS or pin['execution']['runner'] != 'github-chain':
+                or set(pin['execution']) - {'source_subdir'} != PINNED_KEYS or pin['execution']['runner'] != 'github-chain':
             raise ValueError('a pinned profile needs problem, repo_url, commit and the execution keys of a check chain')
+        if 'source_subdir' in pin['execution'] and not re.fullmatch(
+                rf"submissions/{re.escape(pin['problem'])}/[a-z0-9][a-z0-9-]{{0,79}}", pin['execution']['source_subdir']):
+            raise ValueError('the folder of a pinned profile must be a pull request folder of its problem')
         if all(pin[k] == submission[k] for k in ['problem', 'repo_url', 'commit']):
             found.append(pin['execution'])
     if len(found) > 1:

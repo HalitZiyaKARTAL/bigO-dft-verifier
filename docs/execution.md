@@ -1244,7 +1244,9 @@ submission file is built or loaded, so no tool comes from a job where submission
   passed on Lean v4.33.1, with NatTest, the exporter identity test and the segmented-check self-test.
 - **Pinned sources (`profiles/pinned.json`).** No board on Lean v4.33.1 runs on the chain. The file lists reviewed
   sources of the issue route, each by problem, repository and full commit, with the four execution keys that change for
-  this source only: `runner`, `tools_file`, `lake_workers_start` and `chain` (`submissions.pinned_execution`). The
+  this source only: `runner`, `tools_file`, `lake_workers_start` and `chain` (`submissions.pinned_execution`). A pin can
+  also name `source_subdir`, the folder `submissions/<problem>/<name>`: an issue can then name the fork and head commit of
+  a pull request, so both have the same files, and the derivation report reads only that folder. The
   statement, theorem names, toolchain, manifest and range stay those of the board's profile. Any other repository,
   commit or problem, and every pull request, gets its board's profile unchanged. Adding a source is a reviewed change of
   the verifier; the site's trust file needs the same pin before it accepts the receipt. The two 3SUM entries are for

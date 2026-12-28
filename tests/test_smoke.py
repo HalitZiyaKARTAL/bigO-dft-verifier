@@ -902,8 +902,8 @@ class ThreeSumNanodaSmokeTests(SilentSmokeBase, unittest.TestCase):
     def test_the_chain_mutations(self):
         self.assertEqual(smoke.TS_MUTATIONS,{
             '3sum-chain-m1-bound9-5-ed5aa45-v1':('3sum','9/5','https://github.com/LSpinoti/3sum-bound','ed5aa45c3e3636a1e04d7ddba72863fae1351e86'),
-            '3sum-chain-control-4aef88d-v1':('3sum',smoke.TS_BOUND,'https://github.com/bigospeedrun/verifier-smoke-3sum',
-                                             '4aef88d311223752ad906eeae67d816af21c4487')})
+            '3sum-chain-control-d393aa7-v1':('3sum',smoke.TS_BOUND,'https://github.com/bigospeedrun/verifier-smoke-3sum',
+                                             'd393aa77828dfebf459fd11d1f835cbf3fe71e10')})
         self.assertTrue(set(smoke.TS_MUTATIONS.items())<=set(smoke.SILENT.items()))
         self.assertLess(Fraction('9/5'),Fraction(smoke.TS_BOUND))
         for tag,pinned in smoke.TS_MUTATIONS.items():

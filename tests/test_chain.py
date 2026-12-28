@@ -953,7 +953,7 @@ class PinnedProfileTests(unittest.TestCase):
                 board, sub = self.BOARDS[pin['problem']], self.sub(pin)
                 profile = s.selected_profile(sub)
                 changed = {k for k in set(board) | set(profile) if board.get(k) != profile.get(k)}
-                self.assertLessEqual(changed, {'runner', 'tools_file', 'lake_workers_start', 'chain'})
+                self.assertLessEqual(changed, {'runner', 'tools_file', 'lake_workers_start', 'chain', 'source_subdir'})
                 self.assertEqual((profile['runner'], profile['tools_file']), ('github-chain', v.CHAIN_TOOLS[board['lean_toolchain']]))
                 v.check_chain_profile(profile, s.make_request(sub))
                 self.assertIn(profile['lake_workers_start'], v.LAKE_WORKERS)
@@ -981,6 +981,8 @@ class PinnedProfileTests(unittest.TestCase):
         for bad in [{}, [dict(good, commit='abc')], [dict(good, note='x')], [good, good],
                     [dict(good, execution=dict(good['execution'], challenge_sha256='0' * 64))],
                     [dict(good, execution=dict(good['execution'], runner='github'))],
+                    [dict(good, execution=dict(good['execution'], source_subdir='../x'))],
+                    [dict(good, execution=dict(good['execution'], source_subdir='submissions/dft/x'))],
                     [dict(good, execution={'runner': 'github-chain'})]]:
             fake = lambda path, *a, **k: json.dumps(bad) if path.name == 'pinned.json' else real(path, *a, **k)
             with self.subTest(bad=str(bad)[:80]), patch.object(Path, 'read_text', fake), self.assertRaises(ValueError):

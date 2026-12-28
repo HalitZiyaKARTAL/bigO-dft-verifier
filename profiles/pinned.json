@@ -18,7 +18,7 @@
   {
     "problem": "3sum",
     "repo_url": "https://github.com/bigospeedrun/verifier-smoke-3sum",
-    "commit": "4aef88d311223752ad906eeae67d816af21c4487",
+    "commit": "d393aa77828dfebf459fd11d1f835cbf3fe71e10",
     "execution": {
       "runner": "github-chain",
       "tools_file": "profiles/tools-chain-v4.33.1.json",
@@ -28,7 +28,8 @@
         "max_check_jobs": 6,
         "max_hours": 30,
         "segment_parts": 3
-      }
+      },
+      "source_subdir": "submissions/3sum/sorry-control"
     }
   }
 ]
