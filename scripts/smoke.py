@@ -274,13 +274,25 @@ TS_COMMIT = 'ed5aa45c3e3636a1e04d7ddba72863fae1351e86'
 TS_BOUND = '986309958007636821540212360570578176215/542229570997246866534720640876570865493'
 TS_FIXTURE = ('3sum', TS_BOUND, TS_REPO, TS_COMMIT)
 TS_TAG = '3sum-393-ed5aa45-v1'
+# The smokes of the check chain on Lean v4.33.1 (task 752c443d, Lead GO 2026-12-27, verifier #444): 3SUM and APSP share the
+# statement file, the toolchain and the tools, so 3SUM sources test it. profiles/pinned.json puts these two sources on the
+# chain. TS_FIXTURE must PASS, in at least two linked segments (segment_parts 3). M1 (the bound 9/5, below the proved
+# 1.81899, against the same proof) must be refused at the compare in segment 0 with statement_mismatch on Race.bound. The
+# control (our own repository: the generated challenge itself, Race.bound by sorry) must be refused at the axiom audit on
+# sorryAx.
+TS_CONTROL_REPO = 'https://github.com/bigospeedrun/verifier-smoke-3sum'
+TS_CONTROL = '4aef88d311223752ad906eeae67d816af21c4487'
+TS_MUTATIONS = {
+    '3sum-chain-m1-bound9-5-ed5aa45-v1': ('3sum', '9/5', TS_REPO, TS_COMMIT),
+    '3sum-chain-control-4aef88d-v1': ('3sum', TS_BOUND, TS_CONTROL_REPO, TS_CONTROL),
+}
 # Smokes that post nothing and run only on a maintainer test issue.
 SILENT = {CATALAN_TAG: CATALAN_FIXTURE, SNAKY_TAG: SNAKY_FIXTURE, **SNAKY_MUTATIONS,
           HB_TAG: HB_FIXTURE, **HB_MUTATIONS, SSSP_TAG: SSSP_FIXTURE, **SSSP_MUTATIONS, PG_TAG: PG_FIXTURE, **PG_MUTATIONS,
           SAT_TAG: SAT_FIXTURE, **SAT_MUTATIONS, UDG_TAG: UDG_FIXTURE, **UDG_MUTATIONS,
           MP_TAG: MP_FIXTURE, **MP_MUTATIONS, VDW_TAG: VDW_FIXTURE, **VDW_MUTATIONS,
           CLZ_TAG: CLZ_FIXTURE, **CLZ_MUTATIONS, CT_TAG: CT_FIXTURE, **CT_MUTATIONS,
-          GRH_TAG: GRH_FIXTURE, UC_TAG: UC_FIXTURE, **UC_MUTATIONS, TS_TAG: TS_FIXTURE}
+          GRH_TAG: GRH_FIXTURE, UC_TAG: UC_FIXTURE, **UC_MUTATIONS, TS_TAG: TS_FIXTURE, **TS_MUTATIONS}
 
 
 def fixture(sub):

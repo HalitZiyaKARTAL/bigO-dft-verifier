@@ -1,0 +1,30 @@
+{
+  "comparator": "3927ad383f208ae977c340a91c48ac9b497d2097",
+  "lean4export": "15f6055e299ad5b89345e533cc2192f4cc00f659",
+  "landrun": "811cfff51ceaf3d9843708aa6d22e9b84ccac8b4",
+  "nanoda": "8de7e0c4ed3052745a7f8725164efd9e76d84c56",
+  "elan_version": "v4.2.4",
+  "elan_tar_sha256": "42b94d4244e8353142c456ec0e4ca6528fd898a6c604d4059f494e706e431f63",
+  "lean4export_patches": [
+    {
+      "file": "patches/lean4export-pr52-natlit-print.patch",
+      "sha256": "dbcb657d2c0e4bdd7c396d750d55031bff54cb21e82aef8a6f6318ae3b4b76c2"
+    },
+    {
+      "file": "patches/lean4export-natlit-parse.patch",
+      "sha256": "10eb8ba02b8ea82c7a5e9fce3021eb1f80c5095dbc2343fd908eb78ae7ecdcb9"
+    }
+  ],
+  "comparator_patches": [
+    {
+      "file": "patches/comparator-3927ad3-segmented-check.patch",
+      "sha256": "735cccb0523209571f11c25620c419ae43381099b023af18e1ee0ffbeb4e149d"
+    }
+  ],
+  "lean4export_identity_patches": [
+    {
+      "file": "patches/lean4export-expr-hashcons.patch",
+      "sha256": "e6989f990da1daa8f92b66d0ca54833239e6925bd2ea8b92c5b490ce1db301ba"
+    }
+  ]
+}

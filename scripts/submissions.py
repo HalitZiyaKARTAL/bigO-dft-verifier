@@ -501,11 +501,39 @@ def body_hash(body):
 RUNNERS = {'github', 'github-split', 'github-chain'}
 
 
+# A pinned profile (task 752c443d, verifier #444; Lead 2026-12-27): one reviewed issue-route source, by problem, repository
+# and full commit, whose proof check needs another way to run than its board's profile. The pin changes only the keys
+# below, all of them about how the check runs; the statement, the theorem names, the toolchain and the Mathlib
+# manifest stay those of the board's profile in direct.json. Every other submission gets its board's profile unchanged.
+PINNED_KEYS = {'runner', 'tools_file', 'lake_workers_start', 'chain'}
+
+
+def pinned_execution(submission):
+    """The reviewed execution keys for exactly this source (profiles/pinned.json), or None. Never for a pull request (it has a
+    source_subdir) or an entrypoint."""
+    if 'source_subdir' in submission or 'entrypoint' in submission:
+        return None
+    pins = json.loads((ROOT / 'profiles/pinned.json').read_text())
+    if not isinstance(pins, list):
+        raise ValueError('profiles/pinned.json must be a list')
+    found = []
+    for pin in pins:
+        if set(pin) != {'problem', 'repo_url', 'commit', 'execution'} or not re.fullmatch('[0-9a-f]{40}', pin['commit']) \
+                or set(pin['execution']) != PINNED_KEYS or pin['execution']['runner'] != 'github-chain':
+            raise ValueError('a pinned profile needs problem, repo_url, commit and the execution keys of a check chain')
+        if all(pin[k] == submission[k] for k in ['problem', 'repo_url', 'commit']):
+            found.append(pin['execution'])
+    if len(found) > 1:
+        raise ValueError('two pinned profiles for one source')
+    return found[0] if found else None
+
+
 def selected_profile(submission):
     if submission.get('entrypoint') == 'dft233':
         profile = json.loads((ROOT / 'profiles/dft233.json').read_text())
     else:
         profile = json.loads((ROOT / 'profiles/direct.json').read_text())[submission['problem']]
+        profile = {**profile, **(pinned_execution(submission) or {})}
     if profile.get('runner', 'github') not in RUNNERS:
         raise ValueError('Unknown profile runner')
     return profile

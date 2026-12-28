@@ -1,4 +1,5 @@
 import copy
+from fractions import Fraction
 import sys
 from pathlib import Path
 import unittest
@@ -876,7 +877,8 @@ class GrhMeasureSmokeTests(SilentSmokeBase, unittest.TestCase):
 
 class ThreeSumNanodaSmokeTests(SilentSmokeBase, unittest.TestCase):
     """Task bf4c5245: the 3SUM proof of verifier #393, rerun test_only and silent on a maintainer test issue, to measure
-    nanoda on the patched anthropic-tools Comparator."""
+    nanoda on the patched anthropic-tools Comparator. Since task 752c443d its source is pinned to the check chain on Lean
+    v4.33.1 (profiles/pinned.json), with M1 (another bound, the same proof) and the sorry control."""
     def issue(self,labels=('test',),**fields):
         from test_submissions import issue
         problem,bound,repo,commit=smoke.TS_FIXTURE
@@ -894,8 +896,23 @@ class ThreeSumNanodaSmokeTests(SilentSmokeBase, unittest.TestCase):
         self.assertEqual(smoke.fixture(selected['submission']),smoke.TS_FIXTURE)
         self.assertEqual((selected['test_only'],selected['live_smoke'],selected['lease_kind']),(True,smoke.TS_TAG,'smoke'))
         self.assertTrue(smoke.active(selected));self.assertTrue(smoke.silent(selected))
-        self.assertIn('matrix='+s.canonical({'include':[{'issue_number':95,'login':'submitter','route':'issue','split':True}]}),
+        self.assertIn('matrix='+s.canonical({'include':[{'issue_number':95,'login':'submitter','route':'issue','chain':True}]}),
                       (self.tmp/'output').read_text())
+
+    def test_the_chain_mutations(self):
+        self.assertEqual(smoke.TS_MUTATIONS,{
+            '3sum-chain-m1-bound9-5-ed5aa45-v1':('3sum','9/5','https://github.com/LSpinoti/3sum-bound','ed5aa45c3e3636a1e04d7ddba72863fae1351e86'),
+            '3sum-chain-control-4aef88d-v1':('3sum',smoke.TS_BOUND,'https://github.com/bigospeedrun/verifier-smoke-3sum',
+                                             '4aef88d311223752ad906eeae67d816af21c4487')})
+        self.assertTrue(set(smoke.TS_MUTATIONS.items())<=set(smoke.SILENT.items()))
+        self.assertLess(Fraction('9/5'),Fraction(smoke.TS_BOUND))
+        for tag,pinned in smoke.TS_MUTATIONS.items():
+            with self.subTest(tag=tag):
+                item=self.issue(bound=pinned[1],commit=pinned[3])
+                item['body']=item['body'].replace(smoke.TS_REPO,pinned[2])
+                selected=self.dispatch(item)
+                self.assertEqual((selected['live_smoke'],smoke.fixture(selected['submission'])),(tag,pinned))
+                self.assertEqual(s.runner(selected['submission']),'github-chain')
 
 
 class DeadFixtureTests(unittest.TestCase):

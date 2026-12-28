@@ -903,14 +903,21 @@ class WorkflowTests(unittest.TestCase):
 
 
 class ChainProfileTests(unittest.TestCase):
-    """prepare (verifier.check_chain_profile): the segmented check is a copy of Replay.lean of one Lean release."""
-    def test_only_the_chain_toolchain_with_the_comparator_patches(self):
-        good = {'runner': 'github-chain', 'lean_toolchain': v.CHAIN_TOOLCHAIN, 'tools_file': 'profiles/tools-chain.json',
+    """prepare (verifier.check_chain_profile): each segmented check is a copy of Replay.lean of one Lean release."""
+    def test_only_a_chain_toolchain_with_its_own_tools_file(self):
+        self.assertEqual(v.CHAIN_TOOLS, {'leanprover/lean4:v4.34.1': 'profiles/tools-chain.json',
+                                         'leanprover/lean4:v4.33.1': 'profiles/tools-chain-v4.33.1.json'})
+        good = {'runner': 'github-chain', 'lean_toolchain': 'leanprover/lean4:v4.34.1', 'tools_file': 'profiles/tools-chain.json',
                 'chain': {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30}}
-        request = {'lean_toolchain': v.CHAIN_TOOLCHAIN}
+        request = {'lean_toolchain': 'leanprover/lean4:v4.34.1'}
         v.check_chain_profile(good, request)
+        old = {'lean_toolchain': 'leanprover/lean4:v4.33.1'}
+        v.check_chain_profile({**good, **old, 'tools_file': 'profiles/tools-chain-v4.33.1.json'}, old)
         for bad, req in [({'lean_toolchain': 'leanprover/lean4:v4.33.1'}, request),
-                         ({}, {'lean_toolchain': 'leanprover/lean4:v4.35.0'}),
+                         ({}, {'lean_toolchain': 'leanprover/lean4:v4.35.0'}), ({}, old), ({**old}, old),
+                         ({**old, 'tools_file': 'profiles/anthropic-tools.json'}, old),
+                         ({'tools_file': 'profiles/tools-chain-v4.33.1.json'}, request),
+                         ({'lean_toolchain': None}, request),
                          ({'tools_file': 'profiles/tools.json'}, request), ({'tools_file': None}, request),
                          ({'chain': {'max_hours': 31}}, request), ({'chain': {'max_check_jobs': 7}}, request)]:
             profile = {k: x for k, x in {**good, **bad}.items() if x is not None}
@@ -926,6 +933,58 @@ class ChainProfileTests(unittest.TestCase):
         for profile in profiles:
             if isinstance(profile, dict) and profile.get('runner') == 'github-chain':
                 v.check_chain_profile(profile, {'lean_toolchain': profile['lean_toolchain']})
+
+
+class PinnedProfileTests(unittest.TestCase):
+    """profiles/pinned.json (task 752c443d, Lead 2026-12-27, verifier #444): a reviewed issue source, by problem, repository
+    and full commit, runs on the check chain. Every other submission keeps its board's profile unchanged."""
+    PINS = json.loads((ROOT / 'profiles/pinned.json').read_text())
+    BOARDS = json.loads((ROOT / 'profiles/direct.json').read_text())
+
+    @staticmethod
+    def sub(pin, **changes):
+        return {'schema_version': 1, 'problem': pin['problem'], 'bound': '19/10', 'repo_url': pin['repo_url'], 'commit': pin['commit'],
+                'authors': [], **changes}
+
+    def test_a_pin_changes_only_how_the_check_runs(self):
+        self.assertTrue(self.PINS)
+        for pin in self.PINS:
+            with self.subTest(repo=pin['repo_url']):
+                board, sub = self.BOARDS[pin['problem']], self.sub(pin)
+                profile = s.selected_profile(sub)
+                changed = {k for k in set(board) | set(profile) if board.get(k) != profile.get(k)}
+                self.assertLessEqual(changed, {'runner', 'tools_file', 'lake_workers_start', 'chain'})
+                self.assertEqual((profile['runner'], profile['tools_file']), ('github-chain', v.CHAIN_TOOLS[board['lean_toolchain']]))
+                v.check_chain_profile(profile, s.make_request(sub))
+                self.assertIn(profile['lake_workers_start'], v.LAKE_WORKERS)
+                self.assertEqual(s.resolve_request(s.make_request(sub)), (profile, ['Race.bound']))
+                self.assertEqual(s.matrix_entry(5, 'x', 'issue', sub), {'issue_number': 5, 'login': 'x', 'route': 'issue', 'chain': True})
+
+    def test_every_other_source_keeps_its_board_profile(self):
+        for pin in self.PINS:
+            others = [{'commit': 'a' * 40}, {'repo_url': 'https://github.com/a/b'}, {'repo_url': pin['repo_url'] + '.git'},
+                      {'repo_url': pin['repo_url'].lower() + '-x'}, {'problem': 'apsp' if pin['problem'] == '3sum' else '3sum'},
+                      {'source_subdir': 'submissions/3sum/x'}]
+            for change in others:
+                with self.subTest(change=change):
+                    sub = self.sub(pin, **change)
+                    self.assertEqual(s.selected_profile(sub), self.BOARDS[sub['problem']])
+        for name, board in self.BOARDS.items():
+            self.assertEqual(s.selected_profile({'problem': name, 'repo_url': 'https://github.com/a/b', 'commit': 'a' * 40}), board)
+        # The boards of #444 do not change: the normal tools file, no chain.
+        self.assertEqual({k: (self.BOARDS[k]['tools_file'], self.BOARDS[k].get('runner'), 'chain' in self.BOARDS[k]) for k in ['apsp', '3sum']},
+                         {'apsp': ('profiles/anthropic-tools.json', None, False), '3sum': ('profiles/anthropic-tools.json', 'github-split', False)})
+
+    def test_a_malformed_or_double_pin_stops_the_selection(self):
+        good = self.PINS[0]
+        real = Path.read_text
+        for bad in [{}, [dict(good, commit='abc')], [dict(good, note='x')], [good, good],
+                    [dict(good, execution=dict(good['execution'], challenge_sha256='0' * 64))],
+                    [dict(good, execution=dict(good['execution'], runner='github'))],
+                    [dict(good, execution={'runner': 'github-chain'})]]:
+            fake = lambda path, *a, **k: json.dumps(bad) if path.name == 'pinned.json' else real(path, *a, **k)
+            with self.subTest(bad=str(bad)[:80]), patch.object(Path, 'read_text', fake), self.assertRaises(ValueError):
+                s.selected_profile(self.sub(good))
 
 
 if __name__ == '__main__':

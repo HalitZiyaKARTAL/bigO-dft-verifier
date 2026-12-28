@@ -1627,12 +1627,15 @@ def verify_incore_nanoda(deadline):
     return record
 
 
-# The only toolchain of a github-chain profile: Comparator/Segment.lean copies Replay.lean of this release.
-CHAIN_TOOLCHAIN = 'leanprover/lean4:v4.34.1'
+# The reviewed pairs of a github-chain profile, toolchain and tools file: the Comparator patch of each tools file copies
+# Replay.lean of that release. v4.33.1 (task 752c443d, verifier #444) is the port of the v4.34.1 patch to Comparator 3927ad3.
+CHAIN_TOOLS = {'leanprover/lean4:v4.34.1': 'profiles/tools-chain.json',
+               'leanprover/lean4:v4.33.1': 'profiles/tools-chain-v4.33.1.json'}
 
 def check_chain_profile(profile, request):
-    """prepare: a github-chain profile runs only on CHAIN_TOOLCHAIN, with a tools file that has the Comparator patches
-    (the segmented check, a copy of Replay.lean of that release), and with chain caps in range (chain.caps). A
+    """prepare: a github-chain profile runs only on a toolchain of CHAIN_TOOLS with the tools file of that toolchain, which has
+    the Comparator patches (the segmented check, a copy of Replay.lean of that release), and with chain caps in range
+    (chain.caps). A
     github-split profile may set only chain.max_build_jobs (SPLIT_BUILD_JOBS: the build continues in more jobs); the build
     jobs need no Comparator patch, so any toolchain."""
     if profile.get('runner') == 'github-split' and 'chain' in profile:
@@ -1645,10 +1648,11 @@ def check_chain_profile(profile, request):
         if 'chain' in profile:
             raise ValueError('chain is only for a github-chain or github-split profile')
         return
-    pins = json.loads((ROOT / profile.get('tools_file', 'profiles/tools.json')).read_text())
-    if profile.get('lean_toolchain') != CHAIN_TOOLCHAIN or request.get('lean_toolchain') != CHAIN_TOOLCHAIN \
-            or not pins.get('comparator_patches'):
-        raise ValueError('a github-chain profile needs the chain toolchain and a tools file with comparator_patches')
+    tools_file = CHAIN_TOOLS.get(profile.get('lean_toolchain'))
+    if tools_file is None or profile.get('tools_file') != tools_file \
+            or request.get('lean_toolchain') != profile['lean_toolchain'] \
+            or not json.loads((ROOT / tools_file).read_text()).get('comparator_patches'):
+        raise ValueError('a github-chain profile needs a chain toolchain and the tools file of that toolchain')
     import chain  # chain.py imports this module; import it only here.
     chain.caps(profile)
 

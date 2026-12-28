@@ -1,0 +1,34 @@
+[
+  {
+    "problem": "3sum",
+    "repo_url": "https://github.com/LSpinoti/3sum-bound",
+    "commit": "ed5aa45c3e3636a1e04d7ddba72863fae1351e86",
+    "execution": {
+      "runner": "github-chain",
+      "tools_file": "profiles/tools-chain-v4.33.1.json",
+      "lake_workers_start": 3,
+      "chain": {
+        "max_build_jobs": 4,
+        "max_check_jobs": 6,
+        "max_hours": 30,
+        "segment_parts": 3
+      }
+    }
+  },
+  {
+    "problem": "3sum",
+    "repo_url": "https://github.com/bigospeedrun/verifier-smoke-3sum",
+    "commit": "4aef88d311223752ad906eeae67d816af21c4487",
+    "execution": {
+      "runner": "github-chain",
+      "tools_file": "profiles/tools-chain-v4.33.1.json",
+      "lake_workers_start": 3,
+      "chain": {
+        "max_build_jobs": 4,
+        "max_check_jobs": 6,
+        "max_hours": 30,
+        "segment_parts": 3
+      }
+    }
+  }
+]

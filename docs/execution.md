@@ -242,9 +242,9 @@ self-test fixture exports, 2026-12-20): with this config at 4 threads / 256 MiB 
 and `BigLiteral` exit 0; the kernel-reject fixture exits 101 with `assertion failed: self.def_eq(u, v)`; the sorry fixture
 exits 1 with `export file declares unpermitted axiom "sorryAx"` (`pending_review`; the compare step already rejects it).
 
-**Not in the in-core check yet:** the check chain (`CHAIN_TOOLCHAIN` stays v4.34.1, and prepare refuses an in-core
+**Not in the in-core check yet:** the check chain (`CHAIN_TOOLS` has only v4.34.1 and v4.33.1, and prepare refuses an in-core
 file on a chain profile). The chain cuts the kernel replay into segments with our Comparator patch, whose
-`Segment.lean` is a copy of v4.34.1's `Replay.lean`; `leanchecker` has no segment mode. The in-core tools ignore our
+`Segment.lean` is a copy of that release's `Replay.lean`; `leanchecker` has no segment mode. The in-core tools ignore our
 nanoda thread and stack patch (the nanoda unit sets those fields itself) and the replay-marker flush patch: the
 in-core check does not need the flush, because the replay is its own unit.
 
@@ -1171,8 +1171,9 @@ submission file is built or loaded, so no tool comes from a job where submission
   against the environment of declarations 0..*i*−1. A chain checks declaration *i* in exactly
   one segment, against declarations 0..*i*−1 added from the same export bytes (one sha256)
   in the same order, and each of those was checked in an earlier segment of the same chain.
-  `prepare` refuses a `github-chain` profile on another toolchain than Lean v4.34.1
-  (`verifier.CHAIN_TOOLCHAIN`) or with a tools file without `comparator_patches`.
+  `prepare` refuses a `github-chain` profile on a toolchain that is not in `verifier.CHAIN_TOOLS`
+  (Lean v4.34.1 and v4.33.1), with another tools file than the one of that toolchain, or with a tools
+  file without `comparator_patches`.
   `setup` tests this before any submission code (`--bos-selftest`): on an export of about 630
   constants of Lean's `Init`, Lean's own `replay` and the segmented replay with one segment
   and with segments of 7, 23 and 97 declarations accept the export as it is and reject three
@@ -1229,6 +1230,26 @@ submission file is built or loaded, so no tool comes from a job where submission
   needed more than 26 GB. The receipt says `nanoda: incomplete (not_run_chain)`, and the
   verdict rule treats it like its other incomplete reasons (advisory), so a chain admits on
   the Lean kernel check and the axiom audit alone. Every other profile runs nanoda as before.
+- **Lean v4.33.1 (task 752c443d, Lead GO 2026-12-27, verifier #444).** `profiles/tools-chain-v4.33.1.json` has the
+  pins of `anthropic-tools.json` (Comparator `3927ad3`, lean4export `15f6055`) and
+  `patches/comparator-3927ad3-segmented-check.patch`, the port of the segmented check. The code that the port adds is the
+  code of the v4.34.1 patch except for one line: the self-test calls v4.33.1's own `replay`, which takes an
+  `Environment` (a test in `tests/test_tool_pins.py` holds this). The walk is the same in both releases:
+  `src/Lean/Replay.lean` differs only in the namespace, in comments and in the environment type that `replay` takes and
+  returns, and `src/Lean/Environment.lean` and `src/kernel/environment.cpp` are byte-identical. The statement and axiom
+  checks (`Comparator/Compare.lean`, `Comparator/Axioms.lean`) are the same in both Comparator pins. `3927ad3` has no
+  quotient post-check; the segmented check brings its own, so a chain is stricter there than a normal run on this
+  Comparator. Its export targets and primitive targets are those of `3927ad3`, as in a normal 3SUM or APSP run. Build
+  evidence (desktop, 2026-12-27, `verifier.build_comparator_tools`, leanprover sources and our code only): every step
+  passed on Lean v4.33.1, with NatTest, the exporter identity test and the segmented-check self-test.
+- **Pinned sources (`profiles/pinned.json`).** No board on Lean v4.33.1 runs on the chain. The file lists reviewed
+  sources of the issue route, each by problem, repository and full commit, with the four execution keys that change for
+  this source only: `runner`, `tools_file`, `lake_workers_start` and `chain` (`submissions.pinned_execution`). The
+  statement, theorem names, toolchain, manifest and range stay those of the board's profile. Any other repository,
+  commit or problem, and every pull request, gets its board's profile unchanged. Adding a source is a reviewed change of
+  the verifier; the site's trust file needs the same pin before it accepts the receipt. The two 3SUM entries are for
+  the smokes only: `smoke.TS_FIXTURE` must pass in at least two segments, `smoke.TS_MUTATIONS` has the bound 9/5
+  against the same proof (`statement_mismatch`) and the control by `sorry` (refused at the axiom audit).
 - **Re-runs.** The queue lease belongs to one run attempt (`queue_lease.assert_owner`), and the
   artifact names hold the run attempt. So "Re-run failed jobs" never continues a chain: the
   re-run ends `incomplete`, by design (fail-closed). A failed chain runs again as a whole.

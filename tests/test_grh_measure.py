@@ -125,10 +125,10 @@ class ProfileTests(unittest.TestCase):
         v.check_large_check_swap(PROFILE)
         v.check_nanoda_profile(PROFILE)
         self.assertEqual(s.runner({'problem': KEY}), 'github-split')
-        # The check chain is not an option here: it runs on Lean v4.34.1 only (Comparator/Segment.lean is a copy of
-        # Replay.lean of that release), and this package is v4.35.0.
-        self.assertEqual(v.CHAIN_TOOLCHAIN, 'leanprover/lean4:v4.34.1')
-        self.assertNotEqual(PROFILE['lean_toolchain'], v.CHAIN_TOOLCHAIN)
+        # The check chain is not an option here: it runs only on the releases of CHAIN_TOOLS (Comparator/Segment.lean is
+        # a copy of Replay.lean of that release), and this package is v4.35.0.
+        self.assertEqual(set(v.CHAIN_TOOLS), {'leanprover/lean4:v4.34.1', 'leanprover/lean4:v4.33.1'})
+        self.assertNotIn(PROFILE['lean_toolchain'], v.CHAIN_TOOLS)
 
 
 class ClosedTests(unittest.TestCase):

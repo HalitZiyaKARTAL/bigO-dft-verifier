@@ -2,6 +2,7 @@
 (Lead): it adds the nested-inductive recursor, inductive-block parser and Quot hardening fixes."""
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -122,6 +123,29 @@ class ToolPinTests(unittest.TestCase):
         for name in ['profiles/tools.json', 'profiles/anthropic-tools.json', 'profiles/tools-v4.35.0.json', 'profiles/tools-v4.33.0-rc2.json',
                      'profiles/tools-v4.36.0.json']:
             self.assertNotIn('comparator_patches', json.loads((v.ROOT / name).read_text()), name)
+
+    def test_the_v4_33_1_chain_tool_file_is_anthropic_tools_plus_the_ported_patch(self):
+        """Task 752c443d: profiles/tools-chain-v4.33.1.json (only for a source of profiles/pinned.json) has the pins of
+        anthropic-tools.json and the port of the segmented check to Comparator 3927ad3. The port adds the same code as
+        comparator-segmented-check.patch: the added lines differ only in comments and in the one line of the self-test
+        that calls Lean's own replay, which takes an Environment in v4.33.1."""
+        chain = json.loads((v.ROOT / 'profiles/tools-chain-v4.33.1.json').read_text())
+        patches = chain.pop('comparator_patches')
+        plain = json.loads((v.ROOT / 'profiles/anthropic-tools.json').read_text())
+        plain.pop('comparator_nanoda_patches')  # a chain runs no nanoda
+        self.assertEqual(chain, plain)
+        self.assertEqual([x['file'] for x in patches], ['patches/comparator-3927ad3-segmented-check.patch'])
+        self.assertEqual(v.digest(v.ROOT / patches[0]['file']), patches[0]['sha256'])
+
+        def added(name):
+            text = (v.ROOT / 'patches' / name).read_text()
+            text = '\n'.join(l[1:] for l in text.splitlines() if l.startswith('+') and not l.startswith('+++'))
+            return [l for l in re.sub(r'/-.*?-/', '', text, flags=re.S).splitlines() if l.strip()]
+        old, new = added('comparator-segmented-check.patch'), added('comparator-3927ad3-segmented-check.patch')
+        self.assertGreater(len(new), 300)
+        self.assertEqual(len(old), len(new))
+        self.assertEqual([(a, b) for a, b in zip(old, new) if a != b],
+                         [('    let _ ← (← emptyKernelEnv).replay m', '    let _ ← (← mkEmptyEnvironment).replay m')])
 
     def test_the_3927ad3_nanoda_patch(self):
         """Task bf4c5245 (Lead GO B+, 2026-12-20): Comparator 3927ad3 (anthropic-tools.json: 3sum, apsp, average-sensitivity,
