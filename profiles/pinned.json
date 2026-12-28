@@ -1,35 +1,20 @@
 [
   {
-    "problem": "3sum",
-    "repo_url": "https://github.com/LSpinoti/3sum-bound",
-    "commit": "ed5aa45c3e3636a1e04d7ddba72863fae1351e86",
+    "problem": "apsp",
+    "repo_url": "https://github.com/josephbebel/verifier",
+    "commit": "39b3e04ab534491b3eee0b3f69ad699f553306d1",
     "execution": {
       "runner": "github-chain",
       "tools_file": "profiles/tools-chain-v4.33.1.json",
-      "lake_workers_start": 3,
+      "lake_workers_start": 1,
       "chain": {
         "max_build_jobs": 4,
         "max_check_jobs": 6,
         "max_hours": 30,
-        "segment_parts": 3
-      }
-    }
-  },
-  {
-    "problem": "3sum",
-    "repo_url": "https://github.com/bigospeedrun/verifier-smoke-3sum",
-    "commit": "d393aa77828dfebf459fd11d1f835cbf3fe71e10",
-    "execution": {
-      "runner": "github-chain",
-      "tools_file": "profiles/tools-chain-v4.33.1.json",
-      "lake_workers_start": 3,
-      "chain": {
-        "max_build_jobs": 4,
-        "max_check_jobs": 6,
-        "max_hours": 30,
-        "segment_parts": 3
+        "segment_parts": 5,
+        "segment_margin_seconds": 3600
       },
-      "source_subdir": "submissions/3sum/sorry-control"
+      "source_subdir": "submissions/apsp/josephbebel-apsp-shared-rows"
     }
   }
 ]

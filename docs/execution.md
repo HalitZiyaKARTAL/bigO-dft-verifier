@@ -1217,7 +1217,10 @@ submission file is built or loaded, so no tool comes from a job where submission
   none) sets the size of a segment: each segment checks at most ⌈constants / segment_parts⌉
   declarations (Comparator `--bos-check` last argument). It is limited to `max_check_jobs` + 1,
   because the export job and the check jobs are the segments: with 7 parts the export job and six
-  check jobs can cover the walk. The units of the export and
+  check jobs can cover the walk. A segment that comes near its job's deadline stops between two declarations: none starts in the
+  last `chain.segment_margin_seconds` (180 to 7200, default 180). A declaration that runs longer than this margin over that
+  point ends the chain (`timeout`), so a proof with long declarations needs a longer margin. A segment starts only with 17
+  minutes or more besides its margin; else the next job runs it. The units of the export and
   check jobs get a swap file sized from the free disk of `/mnt`, less 10 GiB, from 16 to 64 GiB
   (`verifier.chain_swap_bytes`), and each job records the free disk of `/` and `/mnt` at its end
   (`chain_leg.disk_free_bytes`). Other units keep the 16 GiB file.
@@ -1249,9 +1252,17 @@ submission file is built or loaded, so no tool comes from a job where submission
   a pull request, so both have the same files, and the derivation report reads only that folder. The
   statement, theorem names, toolchain, manifest and range stay those of the board's profile. Any other repository,
   commit or problem, and every pull request, gets its board's profile unchanged. Adding a source is a reviewed change of
-  the verifier; the site's trust file needs the same pin before it accepts the receipt. The two 3SUM entries are for
-  the smokes only: `smoke.TS_FIXTURE` must pass in at least two segments, `smoke.TS_MUTATIONS` has the bound 9/5
-  against the same proof (`statement_mismatch`) and the control by `sorry` (refused at the axiom audit).
+  the verifier; the site's trust file needs the same pin before it accepts the receipt. Both pins stay
+  as long as the row is on the site. The one entry is the source of pull request #444 (APSP 2.85320838, Joseph Bebel).
+  Its numbers: 1 Lake worker, because the build of a chain runs modules in parallel and this proof has modules of 9.5 to
+  13.9 GB (the author's measurement; the cap is 15.03 GB). One at a time they fit: the author's build of the same tree under the
+  same cap passed, and the one-job run 52212004573 (2026-12-27), which builds one module at a time, peaked at 13.6 GB without
+  page cache and did 48% of the source in 5 h 22 min. So 4 build jobs and 30 hours. It has 5 parts,
+  so most segments end long before the deadline, and two of the seven segments stay free. But the parts can be very
+  unequal (the smoke of this chain had 98% of its replay time in the last of 3 parts), so one segment can reach its deadline.
+  Its margin is therefore one hour (`segment_margin_seconds`): the slowest module in that one-job run, which built 196 of the 381
+  modules, took 1,094 s, and a declaration is checked once inside its module's build. The
+  smokes of this chain ran on verifier `821a83ef` with 3SUM sources; their pins and mutations are only in that commit.
 - **Re-runs.** The queue lease belongs to one run attempt (`queue_lease.assert_owner`), and the
   artifact names hold the run attempt. So "Re-run failed jobs" never continues a chain: the
   re-run ends `incomplete`, by design (fail-closed). A failed chain runs again as a whole.

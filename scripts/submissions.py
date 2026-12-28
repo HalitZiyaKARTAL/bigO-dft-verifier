@@ -496,7 +496,7 @@ def body_hash(body):
 
 # Where a profile's proof check runs. 'github-split': two hosted jobs, a build job and a check job
 # (submission-check.yml, docs/execution.md). The selection gives its matrix entry split: true.
-# 'github-chain': a check chain of up to four build jobs, an export job, up to four check jobs and a final job
+# 'github-chain': a check chain of up to four build jobs, an export job, up to six check jobs and a final job
 # (scripts/chain.py, docs/execution.md, Check chain). Its matrix entry has chain: true.
 RUNNERS = {'github', 'github-split', 'github-chain'}
 

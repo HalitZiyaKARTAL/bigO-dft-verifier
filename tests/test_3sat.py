@@ -54,7 +54,8 @@ class ProfileTests(unittest.TestCase):
                          ('leanprover/lean4:v4.34.1', 'profiles/lake-manifest.json', 'profiles/tools-chain.json', 'github-chain'))
         self.assertEqual((PROFILE['source_roots'], PROFILE['theorem_names'], PROFILE['maximum'], PROFILE['upstream_commit']),
                          (['OAI', 'Submission'], ['Race.bound'], '100', OAI_COMMIT))
-        self.assertEqual(chain.caps(PROFILE), {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5})
+        self.assertEqual(chain.caps(PROFILE), {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5,
+                                               'segment_margin_seconds': 180})
         self.assertEqual(PROFILE['lake_workers_start'], 2)
         self.assertIn(PROFILE['lake_workers_start'], v.LAKE_WORKERS)
         v.check_chain_profile(PROFILE, {'lean_toolchain': PROFILE['lean_toolchain']})

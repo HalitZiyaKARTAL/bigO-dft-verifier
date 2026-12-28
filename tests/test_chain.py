@@ -36,9 +36,13 @@ def seg(start, to, status='stopped', hash_from=None, hash_to=None, **extra):
 
 class CapTests(unittest.TestCase):
     def test_defaults_and_limits(self):
-        self.assertEqual(chain.caps({}), {'max_build_jobs': 1, 'max_check_jobs': 1, 'max_hours': 30, 'segment_parts': 0})
+        self.assertEqual(chain.caps({}), {'max_build_jobs': 1, 'max_check_jobs': 1, 'max_hours': 30, 'segment_parts': 0,
+                                          'segment_margin_seconds': 180})
         self.assertEqual(chain.caps({'chain': {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5}}),
-                         {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5})
+                         {'max_build_jobs': 4, 'max_check_jobs': 4, 'max_hours': 30, 'segment_parts': 5,
+                          'segment_margin_seconds': 180})
+        for margin in [180, 3600, 7200]:
+            self.assertEqual(chain.caps({'chain': {'segment_margin_seconds': margin}})['segment_margin_seconds'], margin)
         # Six check jobs (check1..check6, Lead 2026-12-02): 7 parts at most, the export job and six check jobs.
         self.assertEqual(len(chain.CHECK_LEGS), 6)
         self.assertEqual(chain.caps({'chain': {'max_check_jobs': 6, 'segment_parts': 7}})['segment_parts'], 7)
@@ -46,7 +50,9 @@ class CapTests(unittest.TestCase):
                     {'max_check_jobs': 7}, {'max_check_jobs': 6, 'segment_parts': 8}, {'max_check_jobs': 5, 'segment_parts': 7},
                     {'max_build_jobs': '2'}, {'max_build_jobs': True}, {'other': 1}, [],
                     {'segment_parts': 6}, {'segment_parts': -1}, {'segment_parts': True}, {'segment_parts': '3'},
-                    {'segment_parts': 3}, {'max_check_jobs': 2, 'segment_parts': 4}]:
+                    {'segment_parts': 3}, {'max_check_jobs': 2, 'segment_parts': 4},
+                    {'segment_margin_seconds': 179}, {'segment_margin_seconds': 7201}, {'segment_margin_seconds': 0},
+                    {'segment_margin_seconds': 3600.0}, {'segment_margin_seconds': '3600'}, {'segment_margin_seconds': True}]:
             with self.subTest(chain=bad), self.assertRaises(ValueError):
                 chain.caps({'chain': bad})
 
@@ -734,6 +740,28 @@ class ExportAndSegmentTests(unittest.TestCase):
         self.assertEqual(self.launched[0][2][5:], ['100', self.launched[0][2][6], '0', '5'])
         self.assertEqual(v.receipt()['chain_segment']['status'], 'linked')
 
+    def test_the_margin_before_the_deadline(self):
+        # The budget ends one margin before the job's deadline: 3 minutes without the profile key, as in every run before it.
+        # A segment starts only with 17 minutes of budget or more, so its budget is never zero (0 would mean no deadline).
+        receipt = {'schema': 'bos-segment-v1', 'status': 'stopped', 'from': 100, 'to': 150, 'hash_from': 'e' * 16,
+                   'hash_to': 'f' * 16, 'compare': 'not_run'}
+        now = 1_800_000_000.0
+        for chain_profile, margin in [({}, 180), ({'segment_margin_seconds': 3600}, 3600)]:
+            for remaining in [18000, margin + 1020, margin + 1019]:
+                with self.subTest(margin=margin, remaining=remaining):
+                    self.setUp()
+                    data = v.receipt(); data['started_unix'] = now + remaining - v.DEADLINE_SECONDS
+                    data['profile'] = {'runner': 'github-chain', 'chain': chain_profile}; v.save(data)
+                    with patch.object(chain.time, 'time', return_value=now), self.launch(receipt), \
+                            patch.object(v, 'sandbox_args', side_effect=lambda scratch=None: ['--bind', str(scratch), '/tmp']):
+                        chain.segment(SHA, 100, 'e' * 16)
+                    record = v.receipt()['chain_segment']
+                    if remaining < margin + 1020:
+                        self.assertEqual((self.launched, record['status'], record['reason']), ([], 'not_run', 'job_time'))
+                    else:
+                        self.assertEqual(self.launched[0][2][6], str((remaining - margin) * 1000))
+                        self.assertEqual(record['status'], 'linked')
+
     def test_check_restores_by_pin_and_records_a_killed_unit(self):
         folder = chain.EXPORT_ARTIFACT; folder.mkdir()
         pins = {}
@@ -959,6 +987,15 @@ class PinnedProfileTests(unittest.TestCase):
                 self.assertIn(profile['lake_workers_start'], v.LAKE_WORKERS)
                 self.assertEqual(s.resolve_request(s.make_request(sub)), (profile, ['Race.bound']))
                 self.assertEqual(s.matrix_entry(5, 'x', 'issue', sub), {'issue_number': 5, 'login': 'x', 'route': 'issue', 'chain': True})
+
+    def test_the_source_of_pull_request_444_stays_pinned(self):
+        # Its row on the site needs the pin here and in the site's trust file (data/direct-trust.json, pinned_profiles) for good.
+        execution = {'runner': 'github-chain', 'tools_file': 'profiles/tools-chain-v4.33.1.json', 'lake_workers_start': 1,
+                     'chain': {'max_build_jobs': 4, 'max_check_jobs': 6, 'max_hours': 30, 'segment_parts': 5,
+                               'segment_margin_seconds': 3600},
+                     'source_subdir': 'submissions/apsp/josephbebel-apsp-shared-rows'}
+        self.assertIn({'problem': 'apsp', 'repo_url': 'https://github.com/josephbebel/verifier',
+                       'commit': '39b3e04ab534491b3eee0b3f69ad699f553306d1', 'execution': execution}, self.PINS)
 
     def test_every_other_source_keeps_its_board_profile(self):
         for pin in self.PINS:

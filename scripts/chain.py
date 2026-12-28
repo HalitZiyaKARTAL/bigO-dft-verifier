@@ -36,10 +36,12 @@ EXPORT_ARTIFACT = v.ROOT / 'export-artifact'
 EXPORT_FILES = {'solution': 'solution.export.zst', 'challenge': 'challenge.export.zst'}
 EXPORT_MAX_BYTES = 8 * 1024**3
 EXPORT_MAX_RAW_BYTES = 60 * 1024**3
-# A segment starts only with at least this much time before the job's deadline; it keeps the last 3 minutes for
-# its receipt (the comparator stops between two declarations).
-SEGMENT_MIN_SECONDS = 20 * 60
+# The comparator stops between two declarations, at the first one that starts within the margin before the job's deadline.
+# A declaration that runs over the whole margin ends the chain (timeout). A profile may set a longer margin
+# (chain.segment_margin_seconds). A segment starts only with at least SEGMENT_WORK_SECONDS more than its margin.
 SEGMENT_MARGIN_SECONDS = 3 * 60
+SEGMENT_MARGIN_MAX_SECONDS = 2 * 3600
+SEGMENT_WORK_SECONDS = 17 * 60
 SEGMENT_RECEIPT_MAX_BYTES = 64 * 1024
 HASH_START = '00000000000006bb'  # Comparator/Segment.lean hashStart (1723) in hashHex form.
 SHA256 = re.compile(r'[0-9a-f]{64}\Z')
@@ -53,14 +55,20 @@ def caps(profile):
     segment_parts (optional, 0 = none): each segment checks at most ⌈constants / segment_parts⌉ declarations, in a
     new process. It is limited to max_check_jobs + 1: the export job and the check jobs are the segments. It sets the
     size of a segment, not its memory: the peak of a segment is the high-water mark of the heaviest part of its range
-    (#187, run 43564338682: 93,664 declarations checked, peak 14.2 GB; run 44945639361: 22,765 declarations checked, peak 14.2 GB)."""
+    (#187, run 43564338682: 93,664 declarations checked, peak 14.2 GB; run 44945639361: 22,765 declarations checked, peak 14.2 GB).
+    segment_margin_seconds (optional, SEGMENT_MARGIN_SECONDS): the time before a job's deadline in which no declaration
+    starts. It must be longer than the longest declaration of the proof."""
     chain = profile.get('chain', {})
-    if not isinstance(chain, dict) or set(chain) - {'max_build_jobs', 'max_check_jobs', 'max_hours', 'segment_parts'}:
-        raise ValueError('chain must be an object with max_build_jobs, max_check_jobs, max_hours and segment_parts')
+    if not isinstance(chain, dict) or set(chain) - {'max_build_jobs', 'max_check_jobs', 'max_hours', 'segment_parts',
+                                                      'segment_margin_seconds'}:
+        raise ValueError('chain must be an object with max_build_jobs, max_check_jobs, max_hours, segment_parts and '
+                         'segment_margin_seconds')
     result = {'max_build_jobs': chain.get('max_build_jobs', 1), 'max_check_jobs': chain.get('max_check_jobs', 1),
-              'max_hours': chain.get('max_hours', MAX_HOURS), 'segment_parts': chain.get('segment_parts', 0)}
+              'max_hours': chain.get('max_hours', MAX_HOURS), 'segment_parts': chain.get('segment_parts', 0),
+              'segment_margin_seconds': chain.get('segment_margin_seconds', SEGMENT_MARGIN_SECONDS)}
     for key, low, top in [('max_build_jobs', 1, len(BUILD_LEGS)), ('max_check_jobs', 1, len(CHECK_LEGS)),
-                          ('max_hours', 1, MAX_HOURS), ('segment_parts', 0, len(CHECK_LEGS) + 1)]:
+                          ('max_hours', 1, MAX_HOURS), ('segment_parts', 0, len(CHECK_LEGS) + 1),
+                          ('segment_margin_seconds', SEGMENT_MARGIN_SECONDS, SEGMENT_MARGIN_MAX_SECONDS)]:
         if type(result[key]) is not int or not low <= result[key] <= top:
             raise ValueError(f'chain {key} must be an integer from {low} to {top}')
     # The walk needs `segment_parts` segments, and the chain runs at most max_check_jobs + 1 of them (Integrations'
@@ -229,18 +237,19 @@ def segment(export_sha256, start, hash_from):
     deadline = data['started_unix'] + v.DEADLINE_SECONDS
     remaining = deadline - time.time()
     record = {'export_sha256': export_sha256, 'from': start, 'expected_hash_from': hash_from}
-    if remaining < SEGMENT_MIN_SECONDS:
+    cap = caps(data.get('profile') or {})
+    margin = cap['segment_margin_seconds']
+    if remaining < margin + SEGMENT_WORK_SECONDS:
         record.update(status='not_run', reason='job_time')
         data['chain_segment'] = record; v.save(data)
         return
     scratch = v.WORK / f'scratch-check-{start}'
     scratch.mkdir()
     control = v.WORK / 'control'
-    budget_ms = int((remaining - SEGMENT_MARGIN_SECONDS) * 1000)
-    parts = caps(data.get('profile') or {})['segment_parts']
+    budget_ms = int((remaining - margin) * 1000)
     args = ['--bos-check', str(control / 'lean.json'), str(control / 'export/solution.export'),
             str(control / 'export/challenge.export') if start == 0 else '-', '/tmp/segment.json', str(start),
-            str(budget_ms), '0', str(parts)]
+            str(budget_ms), '0', str(cap['segment_parts'])]
     v.write_json(control / 'check-args.json', args)
     command_args = v.sandbox_args(scratch=scratch) + ['/usr/bin/python3', str(control / 'inside.py'), str(v.WORK), 'check']
     code, systemd_result, guard_stop, unit_start, usage = v.launch_github('check', command_args, deadline)
