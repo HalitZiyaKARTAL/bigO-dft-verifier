@@ -113,6 +113,25 @@ class PRTests(unittest.TestCase):
                       ['auto-research.md']]:
             with self.subTest(paths=paths):self.assertIsNone(self.select_with_files(paths))
 
+    def test_a_draft_pr_starts_nothing_until_it_is_ready(self):
+        pr=dict(copy.deepcopy(self.pr),draft=True);calls,keys=[],[]
+        class Lease:
+            def admitted(self,key):keys.append(key);return False
+        def api(path,*args,**kwargs):
+            calls.append((path,args))
+            if path=='pulls/7':return pr
+            if path.startswith('pulls/7/files'):return [{'filename':'auto-research/x.md','status':'added'},{'filename':self.folder+'/x','status':'added'}]
+            raise AssertionError(path)
+        with patch.object(p,'api',side_effect=api),patch.object(p,'inspect_pr') as inspect,patch.object(s,'comment_once') as comment,\
+             patch.dict(os.environ,{'GITHUB_SHA':'b'*40}):
+            # A draft: only the PR itself is read. No admission lookup, no comment, no run.
+            self.assertIsNone(p.select_candidate({'number':7},Lease()))
+            self.assertEqual((calls,keys),([('pulls/7',())],[]));inspect.assert_not_called();comment.assert_not_called()
+            # The same head, ready for review: the scan takes it.
+            pr['draft']=False;inspect.side_effect=p.LayoutError('stop here')
+            self.assertEqual(p.select_candidate({'number':7},Lease())['reason'],'stop here')
+            self.assertEqual(len(keys),1)
+
     def test_mixed_rename_and_oversized_prs_stay_validated(self):
         cases=[(['auto-research/audits/x/README.md',self.folder+'/Submission.lean'],None,None),
                (['auto-research/audits/x/Submission.lean'],[self.folder+'/Submission.lean'],None),

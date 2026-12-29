@@ -1104,7 +1104,7 @@ class AckLimit(RuntimeError):
 
 
 def acknowledge():
-    """Reply once to each open submission issue (per body version) and each open PR (per head) that
+    """Reply once to each open submission issue (per body version) and each open PR that is no draft (per head) that
     has no bot reply for that version yet. It runs before the queue lease, so a submission gets an
     answer at the next scan even while another proof run holds the queue (issue #35, 2026-10-21: a
     form error left the issue without any reply for 10 h)."""
@@ -1134,6 +1134,8 @@ def acknowledge():
         if 'pull_request' in item:
             budget['calls'] += 1
             pull = pr.api(f'pulls/{number}')
+            if pr.is_draft(pull):
+                return
             version, known = pull['head']['sha'], [pull['head']['sha']]
         elif item.get('title', '').startswith(TITLE):
             version = body_hash(item.get('body') or '')

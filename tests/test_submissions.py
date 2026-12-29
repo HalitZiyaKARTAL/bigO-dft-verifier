@@ -881,6 +881,16 @@ class AcknowledgeTests(unittest.TestCase):
         self.assertEqual(self.run_ack([pr_item], {'40': [{'id': 1, 'user': BOT, 'body': '<!-- bos-pr-v2 40 ' + 'c' * 40 + ' -->'}]}, pulls), [])
         self.assertEqual(self.proof_calls, 0)
 
+    def test_a_draft_pr_gets_its_reply_only_when_it_is_ready(self):
+        item, comments = {'number': 40, 'title': 'x', 'pull_request': {}}, {}
+        pull = {'number': 40, 'head': {'sha': 'c' * 40}, 'changed_files': 1, 'draft': True}
+        for proof in [True, False]:
+            self.assertEqual(self.run_ack([item], comments, {'pulls/40': pull}, proof=proof), [])
+        self.assertEqual(comments, {})
+        ready = dict(pull, draft=False)
+        self.assertIn('verifier queue', self.run_ack([item], comments, {'pulls/40': ready})[0][1])
+        self.assertEqual(self.run_ack([item], comments, {'pulls/40': ready}), [])
+
     def test_an_overlapping_run_leaves_one_reply(self):
         # Two runs post the same marker: the newer reply (this run's) is deleted, the oldest stays.
         comments = {}

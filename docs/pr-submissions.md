@@ -8,6 +8,8 @@ The directory contains `manifest.json` with exactly `problem` and reduced ration
 `bound`, `Submission.lean`, and optional ordinary Lean modules in `Submission/`.
 The manifest problem must match the path. The PR author login comes from GitHub.
 Titles and bodies do not affect the proof request or credit.
+A draft PR is not a submission yet: it starts no run and gets no reply. The first scan after its author marks it
+ready for review takes it.
 
 Only added regular non-executable files are admitted. Renames, edits, deletions,
 symlinks, submodules, compiled objects, hooks, and paths outside that new folder

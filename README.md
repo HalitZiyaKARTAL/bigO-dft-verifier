@@ -18,6 +18,7 @@ Choose either route. Both use the same statement, record gate, and proof checks.
   `manifest.json` containing only `{"problem":"3sum","bound":"1999/1000"}`
   with the problem and bound changed to match the proof. Open a PR that adds
   only that folder. Export `Race.bound` and keep source credits in the Lean files.
+  A draft PR waits: it is checked after you mark it ready for review.
 - **Issue:** keep the proof in a public repository and
   [open a submission issue](https://github.com/bigospeedrun/verifier/issues/new/choose).
   The form takes the problem, repository URL, complete commit SHA, and reduced

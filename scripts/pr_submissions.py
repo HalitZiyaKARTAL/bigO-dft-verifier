@@ -375,9 +375,17 @@ def proof_candidate(pr):
                for path in [f['filename'], f.get('previous_filename') or ''])
 
 
+def is_draft(pr):
+    """A draft PR is not a submission until its author marks it ready for review (room rule, task 455a3d6c): the scan starts
+    no run for it and the bot posts nothing on it."""
+    return pr.get('draft') is True
+
+
 def select_candidate(issue, lease, reader=None, comments=()):
     import queue_lease
     pr = api(f"pulls/{issue['number']}")
+    if is_draft(pr):
+        return None  # No comment and no admission record: the first scan after "ready for review" takes this head.
     if lease.admitted(queue_lease.admission_key({'route': 'pull_request', 'pr_number': pr['number'], 'head_sha': pr['head']['sha']})):
         return None
     if not proof_candidate(pr):
