@@ -1,0 +1,143 @@
+name: unpack halitziyav13-logception4-prepolish
+
+on:
+  push:
+    paths:
+      - '**.zip'
+      - '.github/workflows/unpack-halitziyav13-logception4.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: unpack-halitziyav13-logception4-prepolish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Unpack zip into submissions/dft/halitziyakartal-logception4-prepolish
+        env:
+          ACTOR: ${{ github.actor }}
+          ACTOR_ID: ${{ github.actor_id }}
+        run: |
+          set -euo pipefail
+          EXPECTED_SHA=54ecf73acd032f44a0700f804b1b5dfb5a7411b826ba2b5accc05371ba98d69b
+          TREE_SHA=23ca8ecdefa30305d0267e50d6f3e132672f231a0e3fc51e6e7fa8fdeb7bb915
+          SRCREL=submissions/dft/halitziyakartal-logception4
+          TARGET=submissions/dft/halitziyakartal-logception4-prepolish
+          BOUND=loglogpow:0+
+          MSG="dft logception4: O(n√logn·2^(69log*n))  seems this can also count under logception especially due to property of log*  :)"
+          WORK="$(mktemp -d)"
+          trap 'rm -rf "$WORK"' EXIT
+
+          # Check an extracted tree: the whole zip is under the board folder,
+          # board layout only, 45 .lean files (42 numbered chapters, Submission.lean
+          # and two texts files), manifest with the expected bound, and the same
+          # content digest as the reference zip.
+          check_tree() {
+            local d="$1"
+            [ -f "$d/$SRCREL/manifest.json" ] || { echo "  no manifest.json"; return 1; }
+            [ -f "$d/$SRCREL/Submission.lean" ] || { echo "  no Submission.lean"; return 1; }
+            [ -d "$d/$SRCREL/Submission/texts" ] || { echo "  no Submission/texts/"; return 1; }
+            if [ -n "$(find "$d" ! -type f ! -type d -print -quit)" ]; then
+              echo "  contains links or special files"; return 1
+            fi
+            local actual bad n
+            actual="$(cd "$d" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)"
+            bad="$(printf '%s\n' "$actual" | grep -Ev "^${SRCREL}/(manifest\.json|Submission\.lean|Submission/([A-Za-z_][A-Za-z0-9_]*/)*[A-Za-z_][A-Za-z0-9_]*\.lean)$" || true)"
+            [ -z "$bad" ] || { echo "  files outside the board layout:"; printf '    %s\n' "$bad"; return 1; }
+            [ "$(printf '%s\n' "$actual" | wc -l)" -eq 46 ] || { echo "  expected 46 files, found $(printf '%s\n' "$actual" | wc -l)"; return 1; }
+            n="$(printf '%s\n' "$actual" | grep -c '\.lean$' || true)"
+            [ "$n" -eq 45 ] || { echo "  expected 45 .lean files, found $n"; return 1; }
+            n="$(printf '%s\n' "$actual" | grep -Ec "^${SRCREL}/Submission/HalitZiyaKARTAL_[0-9][0-9]_[A-Za-z0-9_]+\.lean$" || true)"
+            [ "$n" -eq 42 ] || { echo "  expected 42 numbered chapters, found $n"; return 1; }
+            [ -f "$d/$SRCREL/Submission/texts/credits.lean" ] || { echo "  no texts/credits.lean"; return 1; }
+            [ -f "$d/$SRCREL/Submission/texts/comments_of_logception4prepolish.lean" ] || { echo "  no texts/comments_of_logception4prepolish.lean"; return 1; }
+            python3 -I - "$d/$SRCREL/manifest.json" "$BOUND" <<'PY' || { echo "  manifest.json is not {problem: dft, bound: $BOUND}"; return 1; }
+          import json, sys
+          m = json.load(open(sys.argv[1], encoding="utf-8"))
+          sys.exit(0 if m == {"problem": "dft", "bound": sys.argv[2]} else 1)
+          PY
+            local sum
+            sum="$(cd "$d" && find "$SRCREL" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
+            [ "$sum" = "$TREE_SHA" ] || { echo "  content digest differs from $TREE_SHA (found $sum)"; return 1; }
+            return 0
+          }
+
+          # Candidate zips at the repo root; names may have spaces or "(2)".
+          ZIPS=()
+          while IFS= read -r -d '' z; do ZIPS+=("${z#./}"); done < <(find . -maxdepth 1 -type f -name '*.zip' -print0)
+          if [ "${#ZIPS[@]}" -eq 0 ]; then
+            echo "No .zip file at the repository root. Nothing to do."
+            exit 0
+          fi
+
+          EXACT=()
+          VERIFIED=()
+          i=0
+          for z in "${ZIPS[@]}"; do
+            i=$((i + 1))
+            sum="$(sha256sum -- "$z" | cut -d' ' -f1)"
+            echo "Found: '$z' sha256=$sum"
+            d="$WORK/x$i"
+            mkdir -p "$d"
+            if ! unzip -q -o "./$z" -d "$d" < /dev/null; then
+              echo "  cannot extract, skipped"; continue
+            fi
+            if ! check_tree "$d"; then
+              echo "  skipped"; continue
+            fi
+            if [ "$sum" = "$EXPECTED_SHA" ]; then
+              echo "  exact match"; EXACT+=("$i")
+            else
+              echo "  sha256 differs, but the content digest matches (rebuilt zip)"; VERIFIED+=("$i")
+            fi
+          done
+
+          if [ "${#EXACT[@]}" -gt 0 ]; then PICKS=("${EXACT[@]}"); else PICKS=("${VERIFIED[@]+"${VERIFIED[@]}"}"); fi
+          if [ "${#PICKS[@]}" -eq 0 ]; then
+            echo "No zip matches sha256 $EXPECTED_SHA and none has the expected content. Nothing changed."
+            exit 0
+          fi
+
+          # Several qualify: take the newest by git log time.
+          best=""; best_t=-1
+          for k in "${PICKS[@]}"; do
+            z="${ZIPS[$((k - 1))]}"
+            t="$(git log -1 --format=%ct -- "$z" 2>/dev/null || true)"
+            t="${t:-0}"
+            if [ "$t" -gt "$best_t" ]; then best="$k"; best_t="$t"; fi
+          done
+          SRC="$WORK/x$best"
+          echo "Using: '${ZIPS[$((best - 1))]}'"
+
+          # Build the PR branch itself from the board's main, so it holds only the
+          # submission folder (the upload branch with the zip and this file is left as is).
+          PRB=pr-halitziyav13-logception4-prepolish
+          git fetch -q https://github.com/bigospeedrun/verifier main
+          PRW="$WORK/prb"
+          git worktree add -q -f -B "$PRB" "$PRW" FETCH_HEAD
+          if [ -e "$PRW/$TARGET" ]; then
+            echo "$TARGET already exists on the board's main. Nothing changed."
+            exit 0
+          fi
+          mkdir -p -- "$(dirname "$PRW/$TARGET")"
+          cp -R -- "$SRC/$SRCREL" "$PRW/$TARGET"
+          find "$PRW/$TARGET" -type d -exec chmod 755 {} +
+          find "$PRW/$TARGET" -type f -exec chmod 644 {} +
+          cd "$PRW"
+          git add -A -- "$TARGET"
+          if git diff --cached --quiet; then
+            echo "Nothing changed against the board's main."
+            exit 0
+          fi
+          git -c user.name="$ACTOR" -c user.email="${ACTOR_ID}+${ACTOR}@users.noreply.github.com" commit -q -m "$MSG"
+          git push -q -f origin "HEAD:refs/heads/$PRB"
+          echo "pushed branch $PRB: open the pull request from it to bigospeedrun/verifier main"
